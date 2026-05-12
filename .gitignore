@@ -86,3 +86,6 @@ lint/tmp/
 .DS_Store
 **/.DS_Store
 stitch.google.mcp.json
+
+.idea/
+**/.idea/
