@@ -6,8 +6,8 @@ import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import com.spatiumapps.exo.audiobooks.core.model.Audiobook
 import com.spatiumapps.exo.audiobooks.core.model.Chapter
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -17,6 +17,8 @@ class AndroidLibraryScanner(
 ) : LibraryScanner {
     private companion object {
         const val MAX_SCAN_ERRORS = 500
+        const val UNKNOWN_BOOK = "Unknown book"
+        const val UNKNOWN_CHAPTER = "Unknown chapter"
     }
 
     override suspend fun scan(input: ScanInput): ScanResult = withContext(Dispatchers.IO) {
@@ -28,50 +30,65 @@ class AndroidLibraryScanner(
         var skippedFileCount = 0
         val coroutineContext = currentCoroutineContext()
 
-        input.roots.forEach { rootUriString ->
-            val root = DocumentFile.fromTreeUri(context, rootUriString.toUri())
-            if (root == null || !root.exists()) {
-                errors.addBounded(ScanError(rootUriString, "Invalid or inaccessible tree URI"), MAX_SCAN_ERRORS)
-                return@forEach
-            }
+        withMetadataRetriever { retriever ->
+            input.roots.forEach { rootUriString ->
+                val root = DocumentFile.fromTreeUri(context, rootUriString.toUri())
+                if (root == null || !root.exists()) {
+                    errors.addBounded(ScanError(rootUriString, "Invalid or inaccessible tree URI"), MAX_SCAN_ERRORS)
+                    return@forEach
+                }
 
-            val stack = ArrayDeque<DocumentFile>()
-            stack.add(root)
+                val stack = ArrayDeque<ScanNode>()
+                stack.add(ScanNode(root, FolderContext(author = null, book = null, bookUri = null)))
 
-            while (stack.isNotEmpty()) {
-                coroutineContext.ensureActive()
-                val node = stack.removeLast()
-                if (!node.exists()) continue
+                while (stack.isNotEmpty()) {
+                    coroutineContext.ensureActive()
+                    val (node, currentFolderContext) = stack.removeLast()
 
-                if (node.isDirectory) {
-                    val children = runCatching { node.listFiles() }
-                        .getOrElse { throwable ->
-                            errors.addBounded(
-                                ScanError(node.uri.toString(), throwable.message ?: "Failed to list directory"),
-                                MAX_SCAN_ERRORS
+                    if (node.isDirectory) {
+                        val children = runCatching { node.listFiles() }
+                            .getOrElse { throwable ->
+                                errors.addBounded(
+                                    ScanError(node.uri.toString(), throwable.message ?: "Failed to list directory"),
+                                    MAX_SCAN_ERRORS
+                                )
+                                emptyArray()
+                            }
+                        val childrenContext = if (currentFolderContext.author == null) {
+                            FolderContext(author = node.name?.normalized(), book = null, bookUri = null)
+                        } else {
+                            FolderContext(
+                                author = currentFolderContext.author,
+                                book = node.name?.normalized(),
+                                bookUri = node.uri.toString()
                             )
-                            emptyArray()
                         }
-                    children.forEach { stack.add(it) }
-                    continue
-                }
+                        children.forEach { stack.add(ScanNode(it, childrenContext)) }
+                        continue
+                    }
 
-                val fileName = node.name.orEmpty()
-                val extension = fileName.substringAfterLast('.', "").lowercase(Locale.US)
-                if (extension !in validExtensions) {
-                    skippedFileCount++
-                    continue
-                }
+                    val fileName = node.name.orEmpty()
+                    val extension = fileName.substringAfterLast('.', "").lowercase(Locale.US)
+                    if (extension !in validExtensions) {
+                        skippedFileCount++
+                        continue
+                    }
 
-                scannedFileCount++
-                val chapterUri = node.uri.toString()
-                if (!seenChapterUris.add(chapterUri)) {
-                    skippedFileCount++
-                    continue
-                }
+                    scannedFileCount++
+                    val chapterUri = node.uri.toString()
+                    if (!seenChapterUris.add(chapterUri)) {
+                        skippedFileCount++
+                        continue
+                    }
 
-                val parseResult = runCatching { parseChapter(node) }
-                    .getOrElse { throwable ->
+                    val parseResult = runCatching {
+                        parseChapter(
+                            file = node,
+                            retriever = retriever,
+                            folderContext = currentFolderContext,
+                            preferConventionalFolders = input.preferConventionalFolders
+                        )
+                    }.getOrElse { throwable ->
                         errors.addBounded(
                             ScanError(node.uri.toString(), throwable.message ?: "Failed to parse metadata"),
                             MAX_SCAN_ERRORS
@@ -79,17 +96,18 @@ class AndroidLibraryScanner(
                         null
                     }
 
-                if (parseResult != null) {
-                    val book = booksByKey.getOrPut(parseResult.bookKey) {
-                        MutableBook(
-                            id = parseResult.bookKey,
-                            title = parseResult.bookTitle,
-                            author = parseResult.author,
-                            narrator = parseResult.narrator,
-                            genre = parseResult.genre
-                        )
+                    if (parseResult != null) {
+                        val book = booksByKey.getOrPut(parseResult.bookKey) {
+                            MutableBook(
+                                id = parseResult.bookKey,
+                                title = parseResult.bookTitle,
+                                author = parseResult.author,
+                                narrator = parseResult.narrator,
+                                genre = parseResult.genre
+                            )
+                        }
+                        book.chapters += parseResult.chapter
                     }
-                    book.chapters += parseResult.chapter
                 }
             }
         }
@@ -120,40 +138,57 @@ class AndroidLibraryScanner(
         )
     }
 
-    private fun parseChapter(file: DocumentFile): ChapterRow {
+    private fun parseChapter(
+        file: DocumentFile,
+        retriever: MediaMetadataRetriever,
+        folderContext: FolderContext,
+        preferConventionalFolders: Boolean
+    ): ChapterRow {
         val fileUri = file.uri
-        val metadata = withMetadataRetriever { retriever ->
-            runCatching {
-                retriever.setDataSource(context, fileUri)
-                val title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE).normalized()
-                val author = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_AUTHOR).normalized()
-                val narrator = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_WRITER).normalized()
-                val album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM).normalized()
-                val genre = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE).normalized()
-                val trackRaw = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)
-                val durationRaw = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                ExtractedMetadata(
-                    title = title,
-                    author = author,
-                    narrator = narrator,
-                    album = album,
-                    genre = genre,
-                    trackNumber = trackRaw?.substringBefore('/')?.toIntOrNull(),
-                    durationMs = durationRaw?.toLongOrNull() ?: 0L
-                )
-            }.getOrElse {
-                ExtractedMetadata(durationMs = 0L)
-            }
+        val metadata = runCatching {
+            retriever.setDataSource(context, fileUri)
+            ExtractedMetadata(
+                title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE).normalized(),
+                author = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_AUTHOR).normalized(),
+                narrator = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_WRITER).normalized(),
+                album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM).normalized(),
+                genre = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE).normalized(),
+                trackNumber = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)
+                    ?.substringBefore('/')
+                    ?.toIntOrNull(),
+                durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                    ?.toLongOrNull() ?: 0L
+            )
+        }.getOrElse {
+            ExtractedMetadata(durationMs = 0L)
         }
 
-        val parentFolderName = file.parentFile?.name.orEmpty()
-        val chapterTitle = metadata.title ?: file.name?.substringBeforeLast('.') ?: "Unknown chapter"
-        val bookTitle = metadata.album ?: parentFolderName.ifBlank { "Unknown book" }
+        val titleCandidate = chooseMetadata(
+            tagValue = metadata.title,
+            folderValue = null,
+            filenameValue = file.name?.substringBeforeLast('.')?.normalized(),
+            preferConventionalFolders = preferConventionalFolders
+        )
+        val authorCandidate = chooseMetadata(
+            tagValue = metadata.author,
+            folderValue = folderContext.author,
+            filenameValue = null,
+            preferConventionalFolders = preferConventionalFolders
+        )
+        val bookCandidate = chooseMetadata(
+            tagValue = metadata.album,
+            folderValue = folderContext.book,
+            filenameValue = null,
+            preferConventionalFolders = preferConventionalFolders
+        )
+
+        val chapterTitle = titleCandidate.value ?: UNKNOWN_CHAPTER
+        val bookTitle = bookCandidate.value ?: UNKNOWN_BOOK
 
         return ChapterRow(
-            bookKey = file.parentFile?.uri?.toString() ?: "root:${bookTitle}",
+            bookKey = folderContext.bookUri ?: "unknown_parent:$bookTitle:${authorCandidate.value ?: "unknown_author"}",
             bookTitle = bookTitle,
-            author = metadata.author,
+            author = authorCandidate.value,
             narrator = metadata.narrator,
             genre = metadata.genre,
             chapter = Chapter(
@@ -165,7 +200,6 @@ class AndroidLibraryScanner(
             )
         )
     }
-
 }
 
 internal fun extractLeadingNumberFromTitle(text: String): Int? {
@@ -187,6 +221,54 @@ private inline fun <T> withMetadataRetriever(block: (MediaMetadataRetriever) -> 
         retriever.release()
     }
 }
+
+private fun chooseMetadata(
+    tagValue: String?,
+    folderValue: String?,
+    filenameValue: String?,
+    preferConventionalFolders: Boolean
+): ValueWithSource {
+    val normalizedTag = tagValue.normalized()
+    val normalizedFolder = folderValue.normalized()
+    val normalizedFile = filenameValue.normalized()
+
+    if (preferConventionalFolders && normalizedFolder != null) {
+        return ValueWithSource(normalizedFolder, MetadataSource.FOLDER)
+    }
+    if (normalizedTag != null) {
+        return ValueWithSource(normalizedTag, MetadataSource.TAG)
+    }
+    if (normalizedFolder != null) {
+        return ValueWithSource(normalizedFolder, MetadataSource.FOLDER)
+    }
+    if (normalizedFile != null) {
+        return ValueWithSource(normalizedFile, MetadataSource.FILENAME)
+    }
+    return ValueWithSource(null, MetadataSource.UNKNOWN)
+}
+
+private data class FolderContext(
+    val author: String?,
+    val book: String?,
+    val bookUri: String?
+)
+
+private data class ScanNode(
+    val file: DocumentFile,
+    val context: FolderContext
+)
+
+private enum class MetadataSource {
+    TAG,
+    FOLDER,
+    FILENAME,
+    UNKNOWN
+}
+
+private data class ValueWithSource(
+    val value: String?,
+    val source: MetadataSource
+)
 
 private data class ExtractedMetadata(
     val title: String? = null,
