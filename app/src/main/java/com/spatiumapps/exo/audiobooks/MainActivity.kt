@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -103,7 +104,9 @@ class MainActivity : ComponentActivity() {
                                     onFolderSelected = { uri ->
                                         persistReadPermission(uri)
                                         viewModel.scanLibrary(uri.toString())
-                                    }
+                                    },
+                                    onScanSavedRoots = viewModel::scanSavedRoots,
+                                    onRemoveSavedRoot = viewModel::removeSavedRoot
                                 )
                             }
                             composable(AppDestinations.TWO.route) {
@@ -156,6 +159,8 @@ fun AppTabScreen(
 private fun LibraryImportScreen(
     uiState: MainUiState,
     onFolderSelected: (Uri) -> Unit,
+    onScanSavedRoots: () -> Unit,
+    onRemoveSavedRoot: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val folderPicker = rememberLauncherForActivityResult(
@@ -184,6 +189,11 @@ private fun LibraryImportScreen(
             ) {
                 Text(stringResource(R.string.select_folder))
             }
+            if (uiState.savedRootUris.isNotEmpty()) {
+                Button(onClick = onScanSavedRoots) {
+                    Text(stringResource(R.string.scan_saved_folders))
+                }
+            }
             Text(uiState.scanSummary)
             uiState.error?.let { error ->
                 Text(
@@ -194,7 +204,36 @@ private fun LibraryImportScreen(
             if (uiState.isScanning) {
                 CircularProgressIndicator()
             }
+            SavedRootList(
+                roots = uiState.savedRootUris,
+                onRemoveSavedRoot = onRemoveSavedRoot
+            )
             ScannedBookList(books = uiState.scannedBooks)
+        }
+    }
+}
+
+@Composable
+private fun SavedRootList(
+    roots: List<String>,
+    onRemoveSavedRoot: (String) -> Unit
+) {
+    if (roots.isEmpty()) return
+
+    Text(
+        text = stringResource(R.string.saved_folders),
+        style = MaterialTheme.typography.titleMedium
+    )
+    LazyColumn(
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        items(roots, key = { it }) { root ->
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(root, style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = { onRemoveSavedRoot(root) }) {
+                    Text(stringResource(R.string.remove_folder))
+                }
+            }
         }
     }
 }

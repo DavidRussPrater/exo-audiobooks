@@ -7,6 +7,9 @@
     <string name="screen">Screen %1$s</string>
     <string name="import_description">Import local audiobook files by selecting a folder on your device.</string>
     <string name="select_folder">Select Folder</string>
+    <string name="scan_saved_folders">Scan Saved Folders</string>
+    <string name="saved_folders">Saved folders</string>
+    <string name="remove_folder">Remove Folder</string>
     <string name="detected_books">Detected books</string>
     <string name="unknown_author">Unknown author</string>
 </resources>
