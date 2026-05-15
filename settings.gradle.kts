@@ -26,3 +26,4 @@ rootProject.name = "exo-audiobooks"
 include(":app")
 include(":core:model")
 include(":core:storage")
+include(":core:database")

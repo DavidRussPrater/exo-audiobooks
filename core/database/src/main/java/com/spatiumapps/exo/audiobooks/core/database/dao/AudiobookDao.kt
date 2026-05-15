@@ -1,0 +1,33 @@
+package com.spatiumapps.exo.audiobooks.core.database.dao
+
+import androidx.room.Dao
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Upsert
+import com.spatiumapps.exo.audiobooks.core.database.entity.AudiobookEntity
+import com.spatiumapps.exo.audiobooks.core.database.model.PopulatedAudiobook
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface AudiobookDao {
+
+    @Upsert
+    suspend fun upsertAll(items: List<AudiobookEntity>)
+
+    @Query("SELECT * FROM audiobooks ORDER BY title")
+    fun observeAll(): Flow<List<AudiobookEntity>>
+
+    @Query("""
+    SELECT * FROM audiobooks
+    LEFT JOIN playback_progress ON audiobooks.id = playback_progress.audiobookId 
+    ORDER BY updatedAtEpochMs DESC, lastScannedAtEpochMs DESC
+""")
+    fun observeRecentAudiobooks(): Flow<List<AudiobookEntity>>
+
+    @Transaction
+    @Query("SELECT * FROM audiobooks WHERE id = :id")
+    fun observeAudiobookWithDetails(id: String): Flow<PopulatedAudiobook?>
+
+    @Query("DELETE FROM audiobooks")
+    suspend fun clearAll()
+}

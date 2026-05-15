@@ -11,7 +11,8 @@ interface LibraryScanner {
 
 data class ScanInput(
     val roots: List<String>,
-    val includeExtensions: Set<String> = DEFAULT_AUDIO_EXTENSIONS
+    val includeExtensions: Set<String> = DEFAULT_AUDIO_EXTENSIONS,
+    val preferConventionalFolders: Boolean = true
 )
 
 data class ScanResult(
