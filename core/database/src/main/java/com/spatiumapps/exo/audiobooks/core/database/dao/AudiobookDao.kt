@@ -17,11 +17,14 @@ interface AudiobookDao {
     @Query("SELECT * FROM audiobooks ORDER BY title")
     fun observeAll(): Flow<List<AudiobookEntity>>
 
-    @Query("""
-    SELECT * FROM audiobooks
-    LEFT JOIN playback_progress ON audiobooks.id = playback_progress.audiobookId 
-    ORDER BY updatedAtEpochMs DESC, lastScannedAtEpochMs DESC
-""")
+    @Query(
+        """
+        SELECT audiobooks.*
+        FROM audiobooks
+        LEFT JOIN playback_progress ON audiobooks.id = playback_progress.audiobookId
+        ORDER BY playback_progress.updatedAtEpochMs DESC, audiobooks.lastScannedAtEpochMs DESC
+        """
+    )
     fun observeRecentAudiobooks(): Flow<List<AudiobookEntity>>
 
     @Transaction
