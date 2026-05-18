@@ -17,4 +17,10 @@ interface LibraryRootDao {
 
     @Query("DELETE FROM library_roots WHERE rootUri = :rootUri")
     suspend fun deleteByRootUri(rootUri: String)
+
+    @Query("UPDATE library_roots SET lastScannedAtEpochMs = :scannedAtEpochMs WHERE rootUri IN (:rootUris)")
+    suspend fun updateLastScannedAt(rootUris: List<String>, scannedAtEpochMs: Long)
+
+    @Query("SELECT rootUri FROM library_roots")
+    suspend fun getAllRootUris(): List<String>
 }

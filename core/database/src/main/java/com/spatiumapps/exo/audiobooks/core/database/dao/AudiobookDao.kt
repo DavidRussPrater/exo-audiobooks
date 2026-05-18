@@ -28,6 +28,9 @@ interface AudiobookDao {
     @Query("SELECT * FROM audiobooks WHERE id = :id")
     fun observeAudiobookWithDetails(id: String): Flow<PopulatedAudiobook?>
 
+    @Query("DELETE FROM audiobooks WHERE id NOT IN (:existingIds)")
+    suspend fun deleteMissingByIds(existingIds: List<String>)
+
     @Query("DELETE FROM audiobooks")
     suspend fun clearAll()
 }
