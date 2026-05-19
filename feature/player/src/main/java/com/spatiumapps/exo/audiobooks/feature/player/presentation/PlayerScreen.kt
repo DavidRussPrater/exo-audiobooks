@@ -1,8 +1,8 @@
 package com.spatiumapps.exo.audiobooks.feature.player.presentation
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -23,11 +23,12 @@ fun PlayerScreen(
     onSeekForward: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val screenState = when {
-        uiState.isLoading -> PlayerScreenState.Loading
-        uiState.error != null -> PlayerScreenState.Empty
-        else -> PlayerScreenState.Ready
-    }
+    val screenState =
+        when {
+            uiState.isLoading -> PlayerScreenState.Loading
+            uiState.error != null -> PlayerScreenState.Empty
+            else -> PlayerScreenState.Ready
+        }
 
     Scaffold(
         topBar = {
@@ -37,26 +38,30 @@ fun PlayerScreen(
     ) { innerPadding ->
         AnimatedContent(
             targetState = screenState,
-            modifier = Modifier
-                .padding(innerPadding)
-                .fillMaxSize(),
+            modifier =
+                Modifier
+                    .padding(innerPadding)
+                    .fillMaxSize(),
             label = "PlayerContentState",
         ) { state ->
             when (state) {
                 PlayerScreenState.Loading -> {
                     Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .wrapContentSize(),
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .wrapContentSize(),
                     ) {
                         CircularProgressIndicator()
                     }
                 }
+
                 PlayerScreenState.Empty -> {
                     Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(16.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
                     ) {
                         Text(
                             text = uiState.error.orEmpty(),
@@ -64,12 +69,14 @@ fun PlayerScreen(
                         )
                     }
                 }
+
                 PlayerScreenState.Ready -> {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier
-                            .padding(16.dp)
-                            .fillMaxSize(),
+                        modifier =
+                            Modifier
+                                .padding(16.dp)
+                                .fillMaxSize(),
                     ) {
                         Text("Title: ${uiState.title}")
                         Text("Author: ${uiState.author}")

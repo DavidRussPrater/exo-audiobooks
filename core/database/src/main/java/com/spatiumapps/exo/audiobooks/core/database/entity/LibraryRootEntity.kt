@@ -8,5 +8,5 @@ data class LibraryRootEntity(
     @PrimaryKey val rootUri: String,
     val displayName: String?,
     val addedAtEpochMs: Long,
-    val lastScannedAtEpochMs: Long?
+    val lastScannedAtEpochMs: Long?,
 )

@@ -35,7 +35,7 @@ fun LibraryRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     LibraryScreen(
         uiState = uiState,
-        onFolderSelected = { uri ->
+        onFolderSelect = { uri ->
             onPersistReadPermission(uri)
             viewModel.scanLibrary(uri.toString())
         },
@@ -48,31 +48,33 @@ fun LibraryRoute(
 @Composable
 fun LibraryScreen(
     uiState: LibraryUiState,
-    onFolderSelected: (Uri) -> Unit,
+    onFolderSelect: (Uri) -> Unit,
     onScanSavedRoots: () -> Unit,
     onRemoveSavedRoot: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val folderPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree()
-    ) { uri ->
-        uri?.let(onFolderSelected)
-    }
+    val folderPicker =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.OpenDocumentTree(),
+        ) { uri ->
+            uri?.let(onFolderSelect)
+        }
 
     Scaffold(
         topBar = { TopAppBar(title = { Text(stringResource(R.string.library)) }) },
-        modifier = modifier.fillMaxSize()
+        modifier = modifier.fillMaxSize(),
     ) { innerPadding ->
         Column(
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier
-                .padding(innerPadding)
-                .padding(16.dp)
-                .fillMaxSize()
+            modifier =
+                Modifier
+                    .padding(innerPadding)
+                    .padding(16.dp)
+                    .fillMaxSize(),
         ) {
             Text(
                 text = stringResource(R.string.import_description),
-                style = MaterialTheme.typography.bodyMedium
+                style = MaterialTheme.typography.bodyMedium,
             )
             Button(onClick = { folderPicker.launch(null) }) {
                 Text(stringResource(R.string.select_folder))
@@ -86,7 +88,7 @@ fun LibraryScreen(
             uiState.error?.let { error ->
                 Text(
                     text = error,
-                    color = MaterialTheme.colorScheme.error
+                    color = MaterialTheme.colorScheme.error,
                 )
             }
             if (uiState.isScanning) {
@@ -94,7 +96,7 @@ fun LibraryScreen(
             }
             SavedRootList(
                 roots = uiState.savedRootUris,
-                onRemoveSavedRoot = onRemoveSavedRoot
+                onRemoveSavedRoot = onRemoveSavedRoot,
             )
             ScannedBookList(books = uiState.scannedBooks)
         }
@@ -104,22 +106,24 @@ fun LibraryScreen(
 @Composable
 private fun SavedRootList(
     roots: List<String>,
-    onRemoveSavedRoot: (String) -> Unit
+    onRemoveSavedRoot: (String) -> Unit,
 ) {
-    if (roots.isEmpty()) return
-
-    Text(
-        text = stringResource(R.string.saved_folders),
-        style = MaterialTheme.typography.titleMedium
-    )
-    LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        items(roots, key = { it }) { root ->
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(root, style = MaterialTheme.typography.bodySmall)
-                OutlinedButton(onClick = { onRemoveSavedRoot(root) }) {
-                    Text(stringResource(R.string.remove_folder))
+    if (roots.isNotEmpty()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = stringResource(R.string.saved_folders),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(roots, key = { it }) { root ->
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(root, style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(onClick = { onRemoveSavedRoot(root) }) {
+                            Text(stringResource(R.string.remove_folder))
+                        }
+                    }
                 }
             }
         }
@@ -128,18 +132,20 @@ private fun SavedRootList(
 
 @Composable
 private fun ScannedBookList(books: List<Audiobook>) {
-    if (books.isEmpty()) return
-
-    Text(
-        text = stringResource(R.string.detected_books),
-        style = MaterialTheme.typography.titleMedium
-    )
-    LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        items(books.take(20), key = { it.id }) { book ->
-            val author = book.author ?: stringResource(R.string.unknown_author)
-            Text("${book.title} • $author • ${book.chapters.size} chapters")
+    if (books.isNotEmpty()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = stringResource(R.string.detected_books),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(books.take(20), key = { it.id }) { book ->
+                    val author = book.author ?: stringResource(R.string.unknown_author)
+                    Text("${book.title} • $author • ${book.chapters.size} chapters")
+                }
+            }
         }
     }
 }

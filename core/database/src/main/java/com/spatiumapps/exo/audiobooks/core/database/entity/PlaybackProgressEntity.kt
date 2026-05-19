@@ -11,9 +11,9 @@ import androidx.room.PrimaryKey
             entity = AudiobookEntity::class,
             parentColumns = ["id"],
             childColumns = ["audiobookId"],
-            onDelete = ForeignKey.CASCADE
-        )
-    ]
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
 )
 data class PlaybackProgressEntity(
     @PrimaryKey val audiobookId: String,
@@ -21,5 +21,5 @@ data class PlaybackProgressEntity(
     val positionMs: Long,
     val isCompleted: Boolean,
     val playbackSpeed: Float,
-    val updatedAtEpochMs: Long
+    val updatedAtEpochMs: Long,
 )

@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ChapterDao {
-
     @Upsert
     suspend fun upsertAll(items: List<ChapterEntity>)
 
@@ -19,13 +18,19 @@ interface ChapterDao {
     suspend fun deleteByAudiobook(audiobookId: String)
 
     @Query("DELETE FROM chapters WHERE audiobookId = :audiobookId AND id NOT IN (:existingIds)")
-    suspend fun deleteMissingForAudiobook(audiobookId: String, existingIds: List<String>)
+    suspend fun deleteMissingForAudiobook(
+        audiobookId: String,
+        existingIds: List<String>,
+    )
 
     @Query("DELETE FROM chapters WHERE audiobookId IN (:audiobookIds)")
     suspend fun deleteByAudiobooks(audiobookIds: List<String>)
 
     @Query("DELETE FROM chapters WHERE audiobookId IN (:audiobookIds) AND id NOT IN (:existingIds)")
-    suspend fun deleteMissingForAudiobooks(audiobookIds: List<String>, existingIds: List<String>)
+    suspend fun deleteMissingForAudiobooks(
+        audiobookIds: List<String>,
+        existingIds: List<String>,
+    )
 
     @Query("SELECT * FROM chapters WHERE audiobookId = :audiobookId ORDER BY COALESCE(trackNumber, 999999), title")
     suspend fun getChaptersForBook(audiobookId: String): List<ChapterEntity>

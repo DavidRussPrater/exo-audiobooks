@@ -1,4 +1,4 @@
-// Top-level build file where you can add configuration options common to all sub-projects/modules.
+// Top-level build file where you can add configuration options common to all subprojects/modules.
 plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.kotlin.android) apply false
@@ -9,20 +9,32 @@ plugins {
     alias(libs.plugins.ktlint) apply false
 }
 
+val libsCatalog = extensions
+    .getByType<VersionCatalogsExtension>()
+    .named("libs")
+
 subprojects {
     apply(plugin = "org.jlleitschuh.gradle.ktlint")
 
-    val ktlintSource by configurations.creating
+    val ktlintCli by configurations.creating {
+        attributes {
+            attribute(
+                Bundling.BUNDLING_ATTRIBUTE,
+                objects.named(Bundling.SHADOWED),
+            )
+        }
+    }
+    val ktlintRules by configurations.creating
     dependencies {
-        ktlintSource("com.pinterest.ktlint:ktlint-cli:1.3.1")
-        "ktlintRuleset"("io.nlopez.compose.rules:ktlint:0.3.14")
-        ktlintSource("io.nlopez.compose.rules:ktlint:0.3.14")
+        ktlintCli(libsCatalog.findLibrary("ktlint-cli").get())
+        add("ktlintRuleset", libsCatalog.findLibrary("compose-rules-ktlint-legacy").get())
+        ktlintRules(libsCatalog.findLibrary("compose-rules-ktlint").get())
     }
 
     val ktlintSourceCheck = tasks.register<JavaExec>("ktlintSourceCheck") {
         group = "verification"
         description = "Runs ktlint over Kotlin source files in this module."
-        classpath = ktlintSource
+        classpath = ktlintCli + ktlintRules
         mainClass.set("com.pinterest.ktlint.Main")
         val reportDir = layout.buildDirectory.dir("reports/ktlint-source").get().asFile
         reportDir.mkdirs()

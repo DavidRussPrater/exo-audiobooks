@@ -17,16 +17,18 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object DatabaseModule {
-
     @Provides
     @Singleton
-    fun provideDatabase(@ApplicationContext context: Context): ExoAudiobooksDatabase {
-        return Room.databaseBuilder(
-            context,
-            ExoAudiobooksDatabase::class.java,
-            "exo_audiobooks.db"
-        ).fallbackToDestructiveMigration(dropAllTables = true).build()
-    }
+    fun provideDatabase(
+        @ApplicationContext context: Context,
+    ): ExoAudiobooksDatabase =
+        Room
+            .databaseBuilder(
+                context,
+                ExoAudiobooksDatabase::class.java,
+                "exo_audiobooks.db",
+            ).fallbackToDestructiveMigration(dropAllTables = true)
+            .build()
 
     @Provides
     fun provideAudiobookDao(database: ExoAudiobooksDatabase): AudiobookDao = database.audiobookDao()

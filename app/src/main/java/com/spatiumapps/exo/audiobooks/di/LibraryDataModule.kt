@@ -17,7 +17,6 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object LibraryDataModule {
-
     @Provides
     @Singleton
     fun provideLibraryRepository(
@@ -26,15 +25,14 @@ object LibraryDataModule {
         chapterDao: ChapterDao,
         playbackProgressDao: PlaybackProgressDao,
         libraryRootDao: LibraryRootDao,
-        libraryScanner: LibraryScanner
-    ): LibraryRepository {
-        return LibraryRepositoryImpl(
+        libraryScanner: LibraryScanner,
+    ): LibraryRepository =
+        LibraryRepositoryImpl(
             database = database,
             audiobookDao = audiobookDao,
             chapterDao = chapterDao,
             playbackProgressDao = playbackProgressDao,
             libraryRootDao = libraryRootDao,
-            libraryScanner = libraryScanner
+            libraryScanner = libraryScanner,
         )
-    }
 }

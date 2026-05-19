@@ -12,10 +12,10 @@ import androidx.room.PrimaryKey
             entity = AudiobookEntity::class,
             parentColumns = ["id"],
             childColumns = ["audiobookId"],
-            onDelete = ForeignKey.CASCADE
-        )
+            onDelete = ForeignKey.CASCADE,
+        ),
     ],
-    indices = [Index("audiobookId")]
+    indices = [Index("audiobookId")],
 )
 data class ChapterEntity(
     @PrimaryKey val id: String,
@@ -24,5 +24,5 @@ data class ChapterEntity(
     val titleSource: String,
     val sourceUri: String,
     val durationMs: Long,
-    val trackNumber: Int?
+    val trackNumber: Int?,
 )

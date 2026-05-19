@@ -10,7 +10,6 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface AudiobookDao {
-
     @Upsert
     suspend fun upsertAll(items: List<AudiobookEntity>)
 
@@ -23,7 +22,7 @@ interface AudiobookDao {
         FROM audiobooks
         LEFT JOIN playback_progress ON audiobooks.id = playback_progress.audiobookId
         ORDER BY playback_progress.updatedAtEpochMs DESC, audiobooks.lastScannedAtEpochMs DESC
-        """
+        """,
     )
     fun observeRecentAudiobooks(): Flow<List<AudiobookEntity>>
 

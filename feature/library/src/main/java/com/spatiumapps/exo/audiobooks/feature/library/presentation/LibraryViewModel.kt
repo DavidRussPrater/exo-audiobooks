@@ -5,94 +5,116 @@ import androidx.lifecycle.viewModelScope
 import com.spatiumapps.exo.audiobooks.core.library.data.repository.LibraryRepository
 import com.spatiumapps.exo.audiobooks.core.model.Audiobook
 import dagger.hilt.android.lifecycle.HiltViewModel
-import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 @HiltViewModel
-class LibraryViewModel @Inject constructor(
-    private val libraryRepository: LibraryRepository,
-) : ViewModel() {
+class LibraryViewModel
+    @Inject
+    constructor(
+        private val libraryRepository: LibraryRepository,
+    ) : ViewModel() {
+        private val _uiState = MutableStateFlow(LibraryUiState())
+        val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
 
-    private val _uiState = MutableStateFlow(LibraryUiState())
-    val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
+        init {
+            observeSavedRoots()
+        }
 
-    init {
-        observeSavedRoots()
-    }
+        private fun scanSummary(
+            bookCount: Int,
+            scannedFileCount: Int,
+            skippedFileCount: Int,
+            errorCount: Int,
+        ): String =
+            "Books: $bookCount, audio files: $scannedFileCount, " +
+                "skipped: $skippedFileCount, errors: $errorCount"
 
-    fun scanLibrary(rootUri: String) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isScanning = true, selectedRootUri = rootUri, error = null) }
-            runCatching {
-                libraryRepository.saveLibraryRoot(rootUri)
-                libraryRepository.scanAndPersist(roots = listOf(rootUri))
-            }.onSuccess { result ->
-                _uiState.update {
-                    it.copy(
-                        isScanning = false,
-                        scannedBooks = result.books,
-                        scanSummary = "Books: ${result.books.size}, audio files: ${result.scannedFileCount}, skipped: ${result.skippedFileCount}, errors: ${result.errors.size}",
-                        error = null
-                    )
+        fun scanLibrary(rootUri: String) {
+            viewModelScope.launch {
+                _uiState.update { it.copy(isScanning = true, selectedRootUri = rootUri, error = null) }
+                runCatching {
+                    libraryRepository.saveLibraryRoot(rootUri)
+                    libraryRepository.scanAndPersist(roots = listOf(rootUri))
+                }.onSuccess { result ->
+                    _uiState.update {
+                        it.copy(
+                            isScanning = false,
+                            scannedBooks = result.books,
+                            scanSummary =
+                                scanSummary(
+                                    bookCount = result.books.size,
+                                    scannedFileCount = result.scannedFileCount,
+                                    skippedFileCount = result.skippedFileCount,
+                                    errorCount = result.errors.size,
+                                ),
+                            error = null,
+                        )
+                    }
+                }.onFailure { throwable ->
+                    _uiState.update {
+                        it.copy(
+                            isScanning = false,
+                            error = throwable.message ?: "Failed to scan folder",
+                        )
+                    }
                 }
-            }.onFailure { throwable ->
-                _uiState.update {
-                    it.copy(
-                        isScanning = false,
-                        error = throwable.message ?: "Failed to scan folder"
-                    )
+            }
+        }
+
+        fun scanSavedRoots() {
+            val roots = uiState.value.savedRootUris
+            if (roots.isEmpty()) return
+
+            viewModelScope.launch {
+                _uiState.update { it.copy(isScanning = true, error = null) }
+                runCatching {
+                    libraryRepository.scanSavedRoots()
+                }.onSuccess { result ->
+                    _uiState.update {
+                        it.copy(
+                            isScanning = false,
+                            scanSummary =
+                                scanSummary(
+                                    bookCount = result.books.size,
+                                    scannedFileCount = result.scannedFileCount,
+                                    skippedFileCount = result.skippedFileCount,
+                                    errorCount = result.errors.size,
+                                ),
+                            scannedBooks = result.books,
+                        )
+                    }
+                }.onFailure { throwable ->
+                    _uiState.update {
+                        it.copy(
+                            isScanning = false,
+                            error = throwable.message ?: "Failed to scan saved roots",
+                        )
+                    }
+                }
+            }
+        }
+
+        fun removeSavedRoot(rootUri: String) {
+            viewModelScope.launch {
+                libraryRepository.removeLibraryRoot(rootUri)
+            }
+        }
+
+        private fun observeSavedRoots() {
+            viewModelScope.launch {
+                libraryRepository.observeLibraryRoots().collect { roots ->
+                    _uiState.update {
+                        it.copy(savedRootUris = roots)
+                    }
                 }
             }
         }
     }
-
-    fun scanSavedRoots() {
-        val roots = uiState.value.savedRootUris
-        if (roots.isEmpty()) return
-
-        viewModelScope.launch {
-            _uiState.update { it.copy(isScanning = true, error = null) }
-            runCatching {
-                libraryRepository.scanSavedRoots()
-            }.onSuccess { result ->
-                _uiState.update {
-                    it.copy(
-                        isScanning = false,
-                        scanSummary = "Books: ${result.books.size}, audio files: ${result.scannedFileCount}, skipped: ${result.skippedFileCount}, errors: ${result.errors.size}",
-                        scannedBooks = result.books
-                    )
-                }
-            }.onFailure { throwable ->
-                _uiState.update {
-                    it.copy(
-                        isScanning = false,
-                        error = throwable.message ?: "Failed to scan saved roots"
-                    )
-                }
-            }
-        }
-    }
-
-    fun removeSavedRoot(rootUri: String) {
-        viewModelScope.launch {
-            libraryRepository.removeLibraryRoot(rootUri)
-        }
-    }
-
-    private fun observeSavedRoots() {
-        viewModelScope.launch {
-            libraryRepository.observeLibraryRoots().collect { roots ->
-                _uiState.update {
-                    it.copy(savedRootUris = roots)
-                }
-            }
-        }
-    }
-}
 
 data class LibraryUiState(
     val isScanning: Boolean = false,
@@ -100,5 +122,5 @@ data class LibraryUiState(
     val scanSummary: String = "No folder selected",
     val scannedBooks: List<Audiobook> = emptyList(),
     val savedRootUris: List<String> = emptyList(),
-    val error: String? = null
+    val error: String? = null,
 )

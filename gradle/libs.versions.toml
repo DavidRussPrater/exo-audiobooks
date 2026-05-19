@@ -19,7 +19,10 @@ documentfile = "1.1.0"
 coroutines = "1.11.0"
 room = "2.8.4"
 robolectric = "4.16.1"
-ktlintGradle = "14.0.1"
+ktlintGradle = "14.2.0"
+ktlintCli = "1.8.0"
+composeRulesKtlintLegacy = "0.5.8"
+composeRulesKtlint = "0.5.8"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -55,6 +58,9 @@ androidx-room-runtime = { group = "androidx.room", name = "room-runtime", versio
 androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+ktlint-cli = { group = "com.pinterest.ktlint", name = "ktlint-cli", version.ref = "ktlintCli" }
+compose-rules-ktlint-legacy = { group = "io.nlopez.compose.rules", name = "ktlint", version.ref = "composeRulesKtlintLegacy" }
+compose-rules-ktlint = { group = "io.nlopez.compose.rules", name = "ktlint", version.ref = "composeRulesKtlint" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

@@ -1,15 +1,14 @@
 package com.spatiumapps.exo.audiobooks
 
-import android.os.Bundle
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -27,6 +26,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -34,7 +34,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.spatiumapps.exo.audiobooks.feature.library.presentation.LibraryRoute
 import com.spatiumapps.exo.audiobooks.feature.player.presentation.PlayerScreen
 import com.spatiumapps.exo.audiobooks.feature.player.presentation.PlayerViewModel
@@ -50,14 +49,15 @@ class MainActivity : ComponentActivity() {
             SkeletonAndroidProjectTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
+                    color = MaterialTheme.colorScheme.background,
                 ) {
                     val navController = rememberNavController()
                     val navBackStackEntry by navController.currentBackStackEntryAsState()
                     val currentDestination = navBackStackEntry?.destination
-                    val activity = requireNotNull(LocalActivity.current) {
-                        "PlayerViewModel requires an Activity host."
-                    } as ComponentActivity
+                    val activity =
+                        requireNotNull(LocalActivity.current) {
+                            "PlayerViewModel requires an Activity host."
+                        } as ComponentActivity
                     val playerViewModel: PlayerViewModel = hiltViewModel(activity)
 
                     NavigationSuiteScaffold(
@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
                                     icon = {
                                         Icon(
                                             painter = painterResource(destination.icon),
-                                            contentDescription = stringResource(destination.contentDescription)
+                                            contentDescription = stringResource(destination.contentDescription),
                                         )
                                     },
                                     label = { Text(stringResource(destination.label)) },
@@ -81,15 +81,15 @@ class MainActivity : ComponentActivity() {
                                             launchSingleTop = true
                                             restoreState = true
                                         }
-                                    }
+                                    },
                                 )
                             }
-                        }
+                        },
                     ) {
                         NavHost(
                             navController = navController,
                             startDestination = AppDestinations.ONE.route,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier.fillMaxSize(),
                         ) {
                             composable(AppDestinations.ONE.route) {
                                 LibraryRoute(onPersistReadPermission = ::persistReadPermission)
@@ -104,7 +104,7 @@ class MainActivity : ComponentActivity() {
                             composable(AppDestinations.THREE.route) {
                                 AppTabScreen(
                                     titleRes = AppDestinations.THREE.label,
-                                    contentText = stringResource(AppDestinations.THREE.label)
+                                    contentText = stringResource(AppDestinations.THREE.label),
                                 )
                             }
                         }
@@ -119,23 +119,24 @@ class MainActivity : ComponentActivity() {
 fun AppTabScreen(
     @StringRes titleRes: Int,
     contentText: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     Scaffold(
         topBar = {
             TopAppBar(title = { Text(stringResource(titleRes)) })
         },
-        modifier = modifier.fillMaxSize()
+        modifier = modifier.fillMaxSize(),
     ) { innerPadding ->
         Column(
-            modifier = Modifier
-                .padding(innerPadding)
-                .padding(16.dp)
-                .fillMaxSize()
+            modifier =
+                Modifier
+                    .padding(innerPadding)
+                    .padding(16.dp)
+                    .fillMaxSize(),
         ) {
             Text(
                 text = stringResource(R.string.screen, contentText),
-                style = MaterialTheme.typography.bodyLarge
+                style = MaterialTheme.typography.bodyLarge,
             )
         }
     }
@@ -150,11 +151,11 @@ private fun MainActivity.persistReadPermission(uri: Uri) {
 
 @Preview(showBackground = true)
 @Composable
-fun TabOnePreview() {
+private fun TabOnePreview() {
     SkeletonAndroidProjectTheme {
         AppTabScreen(
             titleRes = R.string.one,
-            contentText = "Preview Data"
+            contentText = "Preview Data",
         )
     }
 }
@@ -163,9 +164,9 @@ enum class AppDestinations(
     @param:StringRes val label: Int,
     @param:DrawableRes val icon: Int,
     @param:StringRes val contentDescription: Int,
-    val route: String
+    val route: String,
 ) {
     ONE(R.string.one, R.drawable.water_loss_24, R.string.one, "one"),
     TWO(R.string.two, R.drawable.water_medium_24, R.string.two, "two"),
-    THREE(R.string.three, R.drawable.water_full_24, R.string.three, "three")
+    THREE(R.string.three, R.drawable.water_full_24, R.string.three, "three"),
 }

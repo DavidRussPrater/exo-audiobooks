@@ -12,28 +12,29 @@ interface LibraryScanner {
 data class ScanInput(
     val roots: List<String>,
     val includeExtensions: Set<String> = DEFAULT_AUDIO_EXTENSIONS,
-    val preferConventionalFolders: Boolean = true
+    val preferConventionalFolders: Boolean = true,
 )
 
 data class ScanResult(
     val books: List<Audiobook>,
     val scannedFileCount: Int,
     val skippedFileCount: Int,
-    val errors: List<ScanError>
+    val errors: List<ScanError>,
 )
 
 data class ScanError(
     val path: String,
-    val reason: String
+    val reason: String,
 )
 
-val DEFAULT_AUDIO_EXTENSIONS = setOf(
-    "mp3",
-    "m4a",
-    "m4b",
-    "aac",
-    "ogg",
-    "opus",
-    "flac",
-    "wav"
-)
+val DEFAULT_AUDIO_EXTENSIONS =
+    setOf(
+        "mp3",
+        "m4a",
+        "m4b",
+        "aac",
+        "ogg",
+        "opus",
+        "flac",
+        "wav",
+    )

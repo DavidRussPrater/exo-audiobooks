@@ -12,7 +12,7 @@ data class Audiobook(
     val genre: String? = null,
     val coverUri: String? = null,
     val totalDurationMs: Long = 0L,
-    val chapters: List<Chapter> = emptyList()
+    val chapters: List<Chapter> = emptyList(),
 )
 
 data class Chapter(
@@ -20,12 +20,12 @@ data class Chapter(
     val title: String,
     val sourceUri: String,
     val durationMs: Long,
-    val trackNumber: Int? = null
+    val trackNumber: Int? = null,
 )
 
 data class ListeningProgress(
     val audiobookId: String,
     val chapterId: String? = null,
     val positionMs: Long,
-    val updatedAtEpochMs: Long
+    val updatedAtEpochMs: Long,
 )

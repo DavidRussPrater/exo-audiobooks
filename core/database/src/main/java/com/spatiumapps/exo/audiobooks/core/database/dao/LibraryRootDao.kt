@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface LibraryRootDao {
-
     @Upsert
     suspend fun upsert(item: LibraryRootEntity)
 
@@ -19,7 +18,10 @@ interface LibraryRootDao {
     suspend fun deleteByRootUri(rootUri: String)
 
     @Query("UPDATE library_roots SET lastScannedAtEpochMs = :scannedAtEpochMs WHERE rootUri IN (:rootUris)")
-    suspend fun updateLastScannedAt(rootUris: List<String>, scannedAtEpochMs: Long)
+    suspend fun updateLastScannedAt(
+        rootUris: List<String>,
+        scannedAtEpochMs: Long,
+    )
 
     @Query("SELECT rootUri FROM library_roots")
     suspend fun getAllRootUris(): List<String>

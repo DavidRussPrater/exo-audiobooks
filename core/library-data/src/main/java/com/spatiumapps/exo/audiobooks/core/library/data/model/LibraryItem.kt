@@ -9,5 +9,5 @@ data class LibraryItem(
     val genre: String?,
     val coverUri: String?,
     val totalDurationMs: Long,
-    val lastScannedAtEpochMs: Long
+    val lastScannedAtEpochMs: Long,
 )

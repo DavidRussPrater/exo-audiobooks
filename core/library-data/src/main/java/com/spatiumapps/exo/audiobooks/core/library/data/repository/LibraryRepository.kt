@@ -1,15 +1,15 @@
 package com.spatiumapps.exo.audiobooks.core.library.data.repository
 
+import com.spatiumapps.exo.audiobooks.core.library.data.model.LibraryItem
 import com.spatiumapps.exo.audiobooks.core.model.Audiobook
 import com.spatiumapps.exo.audiobooks.core.model.ListeningProgress
-import com.spatiumapps.exo.audiobooks.core.library.data.model.LibraryItem
 import com.spatiumapps.exo.audiobooks.core.storage.ScanResult
 import kotlinx.coroutines.flow.Flow
 
 interface LibraryRepository {
     suspend fun scanAndPersist(
         roots: List<String>,
-        preferConventionalFolders: Boolean = true
+        preferConventionalFolders: Boolean = true,
     ): ScanResult
 
     suspend fun scanSavedRoots(preferConventionalFolders: Boolean = true): ScanResult
@@ -25,12 +25,15 @@ interface LibraryRepository {
     suspend fun saveProgress(
         progress: ListeningProgress,
         isCompleted: Boolean = false,
-        playbackSpeed: Float = 1f
+        playbackSpeed: Float = 1f,
     )
 
     suspend fun getProgress(audiobookId: String): ListeningProgress?
 
-    suspend fun saveLibraryRoot(rootUri: String, displayName: String? = null)
+    suspend fun saveLibraryRoot(
+        rootUri: String,
+        displayName: String? = null,
+    )
 
     fun observeLibraryRoots(): Flow<List<String>>
 

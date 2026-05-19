@@ -29,19 +29,19 @@ class LibraryRepositoryImpl(
     private val chapterDao: ChapterDao,
     private val playbackProgressDao: PlaybackProgressDao,
     private val libraryRootDao: LibraryRootDao,
-    private val libraryScanner: LibraryScanner
+    private val libraryScanner: LibraryScanner,
 ) : LibraryRepository {
-
     override suspend fun scanAndPersist(
         roots: List<String>,
-        preferConventionalFolders: Boolean
+        preferConventionalFolders: Boolean,
     ): ScanResult {
-        val scanResult = libraryScanner.scan(
-            ScanInput(
-                roots = roots,
-                preferConventionalFolders = preferConventionalFolders
+        val scanResult =
+            libraryScanner.scan(
+                ScanInput(
+                    roots = roots,
+                    preferConventionalFolders = preferConventionalFolders,
+                ),
             )
-        )
 
         persistScanResult(scanResult)
         updateRootsScanTimestamp(roots)
@@ -53,8 +53,8 @@ class LibraryRepositoryImpl(
         return scanAndPersist(roots, preferConventionalFolders)
     }
 
-    override fun observeLibrary(): Flow<List<LibraryItem>> {
-        return audiobookDao.observeAll().map { entities ->
+    override fun observeLibrary(): Flow<List<LibraryItem>> =
+        audiobookDao.observeAll().map { entities ->
             entities.map { entity ->
                 LibraryItem(
                     id = entity.id,
@@ -65,14 +65,13 @@ class LibraryRepositoryImpl(
                     genre = entity.genre,
                     coverUri = entity.coverUri,
                     totalDurationMs = entity.totalDurationMs,
-                    lastScannedAtEpochMs = entity.lastScannedAtEpochMs
+                    lastScannedAtEpochMs = entity.lastScannedAtEpochMs,
                 )
             }
         }
-    }
 
-    override fun observeRecentLibrary(): Flow<List<LibraryItem>> {
-        return audiobookDao.observeRecentAudiobooks().map { entities ->
+    override fun observeRecentLibrary(): Flow<List<LibraryItem>> =
+        audiobookDao.observeRecentAudiobooks().map { entities ->
             entities.map { entity ->
                 LibraryItem(
                     id = entity.id,
@@ -83,35 +82,32 @@ class LibraryRepositoryImpl(
                     genre = entity.genre,
                     coverUri = entity.coverUri,
                     totalDurationMs = entity.totalDurationMs,
-                    lastScannedAtEpochMs = entity.lastScannedAtEpochMs
+                    lastScannedAtEpochMs = entity.lastScannedAtEpochMs,
                 )
             }
         }
-    }
 
-    override fun observeAudiobookDetails(audiobookId: String): Flow<Audiobook?> {
-        return audiobookDao.observeAudiobookWithDetails(audiobookId).map { populated ->
+    override fun observeAudiobookDetails(audiobookId: String): Flow<Audiobook?> =
+        audiobookDao.observeAudiobookWithDetails(audiobookId).map { populated ->
             populated?.toDomain()
         }
-    }
 
-    override fun observeProgress(audiobookId: String): Flow<ListeningProgress?> {
-        return playbackProgressDao.observeByAudiobook(audiobookId).map { entity ->
+    override fun observeProgress(audiobookId: String): Flow<ListeningProgress?> =
+        playbackProgressDao.observeByAudiobook(audiobookId).map { entity ->
             entity?.let {
                 ListeningProgress(
                     audiobookId = it.audiobookId,
                     chapterId = it.chapterId,
                     positionMs = it.positionMs,
-                    updatedAtEpochMs = it.updatedAtEpochMs
+                    updatedAtEpochMs = it.updatedAtEpochMs,
                 )
             }
         }
-    }
 
     override suspend fun saveProgress(
         progress: ListeningProgress,
         isCompleted: Boolean,
-        playbackSpeed: Float
+        playbackSpeed: Float,
     ) {
         playbackProgressDao.upsert(
             PlaybackProgressEntity(
@@ -120,37 +116,37 @@ class LibraryRepositoryImpl(
                 positionMs = progress.positionMs,
                 isCompleted = isCompleted,
                 playbackSpeed = playbackSpeed,
-                updatedAtEpochMs = progress.updatedAtEpochMs
-            )
+                updatedAtEpochMs = progress.updatedAtEpochMs,
+            ),
         )
     }
 
-    override suspend fun getProgress(audiobookId: String): ListeningProgress? {
-        return playbackProgressDao.getProgressForBook(audiobookId)?.let { entity ->
+    override suspend fun getProgress(audiobookId: String): ListeningProgress? =
+        playbackProgressDao.getProgressForBook(audiobookId)?.let { entity ->
             ListeningProgress(
                 audiobookId = entity.audiobookId,
                 chapterId = entity.chapterId,
                 positionMs = entity.positionMs,
-                updatedAtEpochMs = entity.updatedAtEpochMs
+                updatedAtEpochMs = entity.updatedAtEpochMs,
             )
         }
-    }
 
-    override suspend fun saveLibraryRoot(rootUri: String, displayName: String?) {
+    override suspend fun saveLibraryRoot(
+        rootUri: String,
+        displayName: String?,
+    ) {
         val now = System.currentTimeMillis()
         libraryRootDao.upsert(
             LibraryRootEntity(
                 rootUri = rootUri,
                 displayName = displayName,
                 addedAtEpochMs = now,
-                lastScannedAtEpochMs = null
-            )
+                lastScannedAtEpochMs = null,
+            ),
         )
     }
 
-    override fun observeLibraryRoots(): Flow<List<String>> {
-        return libraryRootDao.observeAll().map { roots -> roots.map { it.rootUri } }
-    }
+    override fun observeLibraryRoots(): Flow<List<String>> = libraryRootDao.observeAll().map { roots -> roots.map { it.rootUri } }
 
     override suspend fun removeLibraryRoot(rootUri: String) {
         libraryRootDao.deleteByRootUri(rootUri)
@@ -158,35 +154,37 @@ class LibraryRepositoryImpl(
 
     private suspend fun persistScanResult(scanResult: ScanResult) {
         val now = System.currentTimeMillis()
-        val audiobookEntities = scanResult.books.map { book ->
-            AudiobookEntity(
-                id = book.id,
-                title = book.title,
-                titleSource = SOURCE_SCAN,
-                author = book.author,
-                authorSource = SOURCE_SCAN,
-                narrator = book.narrator,
-                series = book.series,
-                genre = book.genre,
-                coverUri = book.coverUri,
-                totalDurationMs = book.totalDurationMs,
-                lastScannedAtEpochMs = now
-            )
-        }
-
-        val chapterEntities = scanResult.books.flatMap { book ->
-            book.chapters.map { chapter ->
-                ChapterEntity(
-                    id = chapter.id,
-                    audiobookId = book.id,
-                    title = chapter.title,
+        val audiobookEntities =
+            scanResult.books.map { book ->
+                AudiobookEntity(
+                    id = book.id,
+                    title = book.title,
                     titleSource = SOURCE_SCAN,
-                    sourceUri = chapter.sourceUri,
-                    durationMs = chapter.durationMs,
-                    trackNumber = chapter.trackNumber
+                    author = book.author,
+                    authorSource = SOURCE_SCAN,
+                    narrator = book.narrator,
+                    series = book.series,
+                    genre = book.genre,
+                    coverUri = book.coverUri,
+                    totalDurationMs = book.totalDurationMs,
+                    lastScannedAtEpochMs = now,
                 )
             }
-        }
+
+        val chapterEntities =
+            scanResult.books.flatMap { book ->
+                book.chapters.map { chapter ->
+                    ChapterEntity(
+                        id = chapter.id,
+                        audiobookId = book.id,
+                        title = chapter.title,
+                        titleSource = SOURCE_SCAN,
+                        sourceUri = chapter.sourceUri,
+                        durationMs = chapter.durationMs,
+                        trackNumber = chapter.trackNumber,
+                    )
+                }
+            }
         val scannedBookIds = scanResult.books.map { it.id }
         val scannedChapterIds = chapterEntities.map { it.id }
 
@@ -225,14 +223,14 @@ class LibraryRepositoryImpl(
                     rootUri = root,
                     displayName = null,
                     addedAtEpochMs = now,
-                    lastScannedAtEpochMs = now
-                )
+                    lastScannedAtEpochMs = now,
+                ),
             )
         }
     }
 
-    private fun PopulatedAudiobook.toDomain(): Audiobook {
-        return Audiobook(
+    private fun PopulatedAudiobook.toDomain(): Audiobook =
+        Audiobook(
             id = audiobook.id,
             title = audiobook.title,
             author = audiobook.author,
@@ -241,17 +239,17 @@ class LibraryRepositoryImpl(
             genre = audiobook.genre,
             coverUri = audiobook.coverUri,
             totalDurationMs = audiobook.totalDurationMs,
-            chapters = chapters.map { chapter ->
-                Chapter(
-                    id = chapter.id,
-                    title = chapter.title,
-                    sourceUri = chapter.sourceUri,
-                    durationMs = chapter.durationMs,
-                    trackNumber = chapter.trackNumber
-                )
-            }
+            chapters =
+                chapters.map { chapter ->
+                    Chapter(
+                        id = chapter.id,
+                        title = chapter.title,
+                        sourceUri = chapter.sourceUri,
+                        durationMs = chapter.durationMs,
+                        trackNumber = chapter.trackNumber,
+                    )
+                },
         )
-    }
 }
 
 private const val SOURCE_SCAN = "SCAN"

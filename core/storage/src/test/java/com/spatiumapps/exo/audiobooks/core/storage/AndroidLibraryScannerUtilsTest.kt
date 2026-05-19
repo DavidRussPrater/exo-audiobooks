@@ -4,9 +4,7 @@ import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-
 class AndroidLibraryScannerUtilsTest {
-
     @Test
     fun normalized_trimsAndNullsBlankStrings() {
         assertEquals("Author", "  Author  ".normalized())

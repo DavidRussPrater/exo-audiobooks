@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface PlaybackProgressDao {
-
     @Upsert
     suspend fun upsert(item: PlaybackProgressEntity)
 

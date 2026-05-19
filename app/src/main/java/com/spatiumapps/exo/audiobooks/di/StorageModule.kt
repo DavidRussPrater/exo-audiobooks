@@ -13,10 +13,9 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object StorageModule {
-
     @Provides
     @Singleton
-    fun provideLibraryScanner(@ApplicationContext context: Context): LibraryScanner {
-        return AndroidLibraryScanner(context)
-    }
+    fun provideLibraryScanner(
+        @ApplicationContext context: Context,
+    ): LibraryScanner = AndroidLibraryScanner(context)
 }
