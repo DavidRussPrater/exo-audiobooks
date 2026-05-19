@@ -3,23 +3,16 @@ package com.spatiumapps.exo.audiobooks
 import android.os.Bundle
 import android.content.Intent
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.viewModels
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -41,17 +34,15 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.spatiumapps.exo.audiobooks.core.model.Audiobook
-import com.spatiumapps.exo.audiobooks.presentation.MainUiState
-import com.spatiumapps.exo.audiobooks.presentation.MainViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.spatiumapps.exo.audiobooks.feature.library.presentation.LibraryRoute
+import com.spatiumapps.exo.audiobooks.feature.player.presentation.PlayerScreen
+import com.spatiumapps.exo.audiobooks.feature.player.presentation.PlayerViewModel
 import com.spatiumapps.exo.audiobooks.ui.theme.SkeletonAndroidProjectTheme
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
-
-    private val viewModel: MainViewModel by viewModels()
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -64,8 +55,10 @@ class MainActivity : ComponentActivity() {
                     val navController = rememberNavController()
                     val navBackStackEntry by navController.currentBackStackEntryAsState()
                     val currentDestination = navBackStackEntry?.destination
-
-                    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+                    val activity = requireNotNull(LocalActivity.current) {
+                        "PlayerViewModel requires an Activity host."
+                    } as ComponentActivity
+                    val playerViewModel: PlayerViewModel = hiltViewModel(activity)
 
                     NavigationSuiteScaffold(
                         modifier = Modifier.fillMaxSize(),
@@ -99,20 +92,13 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.fillMaxSize()
                         ) {
                             composable(AppDestinations.ONE.route) {
-                                LibraryImportScreen(
-                                    uiState = uiState,
-                                    onFolderSelected = { uri ->
-                                        persistReadPermission(uri)
-                                        viewModel.scanLibrary(uri.toString())
-                                    },
-                                    onScanSavedRoots = viewModel::scanSavedRoots,
-                                    onRemoveSavedRoot = viewModel::removeSavedRoot
-                                )
+                                LibraryRoute(onPersistReadPermission = ::persistReadPermission)
                             }
                             composable(AppDestinations.TWO.route) {
-                                AppTabScreen(
-                                    titleRes = AppDestinations.TWO.label,
-                                    contentText = stringResource(AppDestinations.TWO.label)
+                                val playerUiState by playerViewModel.uiState.collectAsStateWithLifecycle()
+                                PlayerScreen(
+                                    uiState = playerUiState,
+                                    onSeekForward = playerViewModel::onSeekForward,
                                 )
                             }
                             composable(AppDestinations.THREE.route) {
@@ -151,107 +137,6 @@ fun AppTabScreen(
                 text = stringResource(R.string.screen, contentText),
                 style = MaterialTheme.typography.bodyLarge
             )
-        }
-    }
-}
-
-@Composable
-private fun LibraryImportScreen(
-    uiState: MainUiState,
-    onFolderSelected: (Uri) -> Unit,
-    onScanSavedRoots: () -> Unit,
-    onRemoveSavedRoot: (String) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val folderPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree()
-    ) { uri ->
-        uri?.let(onFolderSelected)
-    }
-
-    Scaffold(
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.library)) }) },
-        modifier = modifier.fillMaxSize()
-    ) { innerPadding ->
-        Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier
-                .padding(innerPadding)
-                .padding(16.dp)
-                .fillMaxSize()
-        ) {
-            Text(
-                text = stringResource(R.string.import_description),
-                style = MaterialTheme.typography.bodyMedium
-            )
-            Button(
-                onClick = { folderPicker.launch(null) }
-            ) {
-                Text(stringResource(R.string.select_folder))
-            }
-            if (uiState.savedRootUris.isNotEmpty()) {
-                Button(onClick = onScanSavedRoots) {
-                    Text(stringResource(R.string.scan_saved_folders))
-                }
-            }
-            Text(uiState.scanSummary)
-            uiState.error?.let { error ->
-                Text(
-                    text = error,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
-            if (uiState.isScanning) {
-                CircularProgressIndicator()
-            }
-            SavedRootList(
-                roots = uiState.savedRootUris,
-                onRemoveSavedRoot = onRemoveSavedRoot
-            )
-            ScannedBookList(books = uiState.scannedBooks)
-        }
-    }
-}
-
-@Composable
-private fun SavedRootList(
-    roots: List<String>,
-    onRemoveSavedRoot: (String) -> Unit
-) {
-    if (roots.isEmpty()) return
-
-    Text(
-        text = stringResource(R.string.saved_folders),
-        style = MaterialTheme.typography.titleMedium
-    )
-    LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        items(roots, key = { it }) { root ->
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(root, style = MaterialTheme.typography.bodySmall)
-                OutlinedButton(onClick = { onRemoveSavedRoot(root) }) {
-                    Text(stringResource(R.string.remove_folder))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ScannedBookList(books: List<Audiobook>) {
-    if (books.isEmpty()) return
-
-    Text(
-        text = stringResource(R.string.detected_books),
-        style = MaterialTheme.typography.titleMedium
-    )
-    LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        items(books.take(20), key = { it.id }) { book ->
-            val author = book.author ?: stringResource(R.string.unknown_author)
-            Text("${book.title} • $author • ${book.chapters.size} chapters")
         }
     }
 }

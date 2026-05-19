@@ -54,6 +54,8 @@ dependencies {
     implementation(project(":core:storage"))
     implementation(project(":core:database"))
     implementation(project(":core:library-data"))
+    implementation(project(":feature:library"))
+    implementation(project(":feature:player"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

@@ -1,42 +1,35 @@
-package com.spatiumapps.exo.audiobooks.presentation
+package com.spatiumapps.exo.audiobooks.feature.library.presentation
 
-import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.ViewModel
-import com.spatiumapps.exo.audiobooks.core.database.dao.LibraryRootDao
-import com.spatiumapps.exo.audiobooks.core.database.entity.LibraryRootEntity
+import androidx.lifecycle.viewModelScope
+import com.spatiumapps.exo.audiobooks.core.library.data.repository.LibraryRepository
 import com.spatiumapps.exo.audiobooks.core.model.Audiobook
-import com.spatiumapps.exo.audiobooks.core.storage.LibraryScanner
-import com.spatiumapps.exo.audiobooks.core.storage.ScanInput
-import com.spatiumapps.exo.audiobooks.domain.use_case.GetDataUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 @HiltViewModel
-class MainViewModel @Inject constructor(
-    getDataUseCase: GetDataUseCase,
-    private val libraryScanner: LibraryScanner,
-    private val libraryRootDao: LibraryRootDao
+class LibraryViewModel @Inject constructor(
+    private val libraryRepository: LibraryRepository,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(MainUiState())
-    val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
+    private val _uiState = MutableStateFlow(LibraryUiState())
+    val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
 
     init {
-        _uiState.value = _uiState.value.copy(headerText = getDataUseCase())
         observeSavedRoots()
     }
 
     fun scanLibrary(rootUri: String) {
         viewModelScope.launch {
-            saveRoot(rootUri)
             _uiState.update { it.copy(isScanning = true, selectedRootUri = rootUri, error = null) }
             runCatching {
-                libraryScanner.scan(ScanInput(roots = listOf(rootUri)))
+                libraryRepository.saveLibraryRoot(rootUri)
+                libraryRepository.scanAndPersist(roots = listOf(rootUri))
             }.onSuccess { result ->
                 _uiState.update {
                     it.copy(
@@ -64,7 +57,7 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isScanning = true, error = null) }
             runCatching {
-                libraryScanner.scan(ScanInput(roots = roots))
+                libraryRepository.scanSavedRoots()
             }.onSuccess { result ->
                 _uiState.update {
                     it.copy(
@@ -86,35 +79,22 @@ class MainViewModel @Inject constructor(
 
     fun removeSavedRoot(rootUri: String) {
         viewModelScope.launch {
-            libraryRootDao.deleteByRootUri(rootUri)
+            libraryRepository.removeLibraryRoot(rootUri)
         }
     }
 
     private fun observeSavedRoots() {
         viewModelScope.launch {
-            libraryRootDao.observeAll().collect { roots ->
+            libraryRepository.observeLibraryRoots().collect { roots ->
                 _uiState.update {
-                    it.copy(savedRootUris = roots.map { root -> root.rootUri })
+                    it.copy(savedRootUris = roots)
                 }
             }
         }
     }
-
-    private suspend fun saveRoot(rootUri: String) {
-        val now = System.currentTimeMillis()
-        libraryRootDao.upsert(
-            LibraryRootEntity(
-                rootUri = rootUri,
-                displayName = rootUri.substringAfterLast('/').ifBlank { null },
-                addedAtEpochMs = now,
-                lastScannedAtEpochMs = now
-            )
-        )
-    }
 }
 
-data class MainUiState(
-    val headerText: String = "",
+data class LibraryUiState(
     val isScanning: Boolean = false,
     val selectedRootUri: String? = null,
     val scanSummary: String = "No folder selected",
