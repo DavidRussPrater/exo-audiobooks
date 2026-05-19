@@ -183,6 +183,31 @@ class LibraryRepositoryImplTest {
     }
 
     @Test
+    fun `observeAudiobookDetails preserves chapter sourceUri for playback`() = runBlocking {
+        val sourceUri = "content://com.android.externalstorage.documents/tree/primary%3AAudiobooks/document/primary%3AAudiobooks%2FBook%2F01.mp3"
+        val book = Audiobook(
+            id = "book-1",
+            title = "Book One",
+            author = "Author",
+            totalDurationMs = 1000L,
+            chapters = listOf(
+                Chapter(
+                    id = "chapter-1",
+                    title = "Chapter 1",
+                    sourceUri = sourceUri,
+                    durationMs = 1000L,
+                    trackNumber = 1
+                )
+            )
+        )
+        fakeScanner.nextResult = scanResult(books = listOf(book))
+        repository.scanAndPersist(listOf("content://root/a"))
+
+        val loaded = repository.observeAudiobookDetails("book-1").first()
+        assertEquals(sourceUri, loaded?.chapters?.firstOrNull()?.sourceUri)
+    }
+
+    @Test
     fun `saveProgress persists and can be read back for same book`() = runBlocking {
         seedBook("book-1", "Book One")
 

@@ -95,6 +95,19 @@ class LibraryRepositoryImpl(
         }
     }
 
+    override fun observeProgress(audiobookId: String): Flow<ListeningProgress?> {
+        return playbackProgressDao.observeByAudiobook(audiobookId).map { entity ->
+            entity?.let {
+                ListeningProgress(
+                    audiobookId = it.audiobookId,
+                    chapterId = it.chapterId,
+                    positionMs = it.positionMs,
+                    updatedAtEpochMs = it.updatedAtEpochMs
+                )
+            }
+        }
+    }
+
     override suspend fun saveProgress(
         progress: ListeningProgress,
         isCompleted: Boolean,

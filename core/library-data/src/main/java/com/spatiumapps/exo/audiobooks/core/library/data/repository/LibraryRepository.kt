@@ -20,6 +20,8 @@ interface LibraryRepository {
 
     fun observeAudiobookDetails(audiobookId: String): Flow<Audiobook?>
 
+    fun observeProgress(audiobookId: String): Flow<ListeningProgress?>
+
     suspend fun saveProgress(
         progress: ListeningProgress,
         isCompleted: Boolean = false,
