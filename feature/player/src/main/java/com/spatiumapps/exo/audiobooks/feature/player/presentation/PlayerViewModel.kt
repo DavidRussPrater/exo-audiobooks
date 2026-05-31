@@ -152,24 +152,6 @@ class PlayerViewModel
             }
         }
 
-        fun saveProgress(positionMs: Long) {
-            val state = _uiState.value
-            val audiobookId = state.audiobookId ?: return
-
-            viewModelScope.launch {
-                libraryRepository.saveProgress(
-                    progress =
-                        ListeningProgress(
-                            audiobookId = audiobookId,
-                            chapterId = state.currentChapterId,
-                            positionMs = positionMs,
-                            updatedAtEpochMs = System.currentTimeMillis(),
-                        ),
-                    playbackSpeed = state.playbackSpeed,
-                )
-            }
-        }
-
         fun onSeekBack() {
             playerEngine.seekBy(-SEEK_FORWARD_MS)
         }

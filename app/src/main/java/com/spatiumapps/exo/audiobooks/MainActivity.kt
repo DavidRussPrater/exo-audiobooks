@@ -98,7 +98,9 @@ class MainActivity : ComponentActivity() {
                                 val playerUiState by playerViewModel.uiState.collectAsStateWithLifecycle()
                                 PlayerScreen(
                                     uiState = playerUiState,
+                                    onSeekBackward = playerViewModel::onSeekBack,
                                     onSeekForward = playerViewModel::onSeekForward,
+                                    onTogglePlayPause = playerViewModel::onTogglePlayPause,
                                 )
                             }
                             composable(AppDestinations.THREE.route) {
