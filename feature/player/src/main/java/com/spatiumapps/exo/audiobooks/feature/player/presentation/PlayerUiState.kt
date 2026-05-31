@@ -10,6 +10,7 @@ data class PlayerUiState(
     val chapterCount: Int = 0,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
+    val isPlaying: Boolean = false,
     val playbackSpeed: Float = 1f,
     val isLoading: Boolean = false,
     val error: String? = null,

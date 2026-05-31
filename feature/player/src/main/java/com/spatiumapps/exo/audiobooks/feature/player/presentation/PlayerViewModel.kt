@@ -4,8 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.spatiumapps.exo.audiobooks.core.library.data.repository.LibraryRepository
 import com.spatiumapps.exo.audiobooks.core.model.ListeningProgress
+import com.spatiumapps.exo.audiobooks.feature.player.player.PlayerEngine
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -16,6 +18,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -25,7 +28,9 @@ class PlayerViewModel
     @Inject
     constructor(
         private val libraryRepository: LibraryRepository,
+        private val playerEngine: PlayerEngine,
     ) : ViewModel() {
+        private var loadedAudiobookId: String? = null
         private val selectedAudiobookId = MutableStateFlow<String?>(null)
 
         private val fallbackAudiobookId: StateFlow<String?> =
@@ -60,6 +65,7 @@ class PlayerViewModel
                         }
                     }.collect { (book, progress) ->
                         if (book == null) {
+                            loadedAudiobookId = null
                             _uiState.update {
                                 it.copy(
                                     audiobookId = null,
@@ -71,6 +77,7 @@ class PlayerViewModel
                                     chapterCount = 0,
                                     positionMs = 0L,
                                     durationMs = 0L,
+                                    isPlaying = false,
                                     isLoading = false,
                                     error = "No audiobooks yet. Import one from Library.",
                                 )
@@ -83,7 +90,16 @@ class PlayerViewModel
                                 ?.chapterId
                                 ?.let { chapterId -> book.chapters.firstOrNull { it.id == chapterId } }
                                 ?: book.chapters.firstOrNull()
+                        if (loadedAudiobookId != book.id) {
+                            playerEngine.load(
+                                chapters = book.chapters,
+                                startChapterId = currentChapter?.id,
+                                startPositionMs = progress?.positionMs ?: 0L,
+                            )
+                            loadedAudiobookId = book.id
+                        }
                         _uiState.update {
+                            val dbPositionMs = progress?.positionMs ?: 0L
                             it.copy(
                                 audiobookId = book.id,
                                 title = book.title,
@@ -92,13 +108,47 @@ class PlayerViewModel
                                 currentChapterId = currentChapter?.id,
                                 chapterTitle = currentChapter?.title.orEmpty(),
                                 chapterCount = book.chapters.size,
-                                positionMs = progress?.positionMs ?: 0L,
-                                durationMs = book.totalDurationMs,
+                                // While actively playing, trust the live engine snapshot to avoid UI snapping.
+                                positionMs = if (it.isPlaying) it.positionMs else dbPositionMs,
+                                // Player UI seekbar is chapter-based, so keep duration chapter-scoped.
+                                durationMs = currentChapter?.durationMs ?: 0L,
                                 isLoading = false,
                                 error = null,
                             )
                         }
                     }
+            }
+
+            viewModelScope.launch {
+                var wasPlaying = false
+                playerEngine.snapshot.collect { snapshot ->
+                    val isNowPlaying = snapshot.isPlaying
+                    _uiState.update {
+                        it.copy(
+                            currentChapterId = snapshot.currentChapterId ?: it.currentChapterId,
+                            positionMs = snapshot.positionMs,
+                            durationMs =
+                                snapshot.durationMs.takeIf { value -> value > 0L }
+                                    ?: it.durationMs,
+                            isPlaying = isNowPlaying,
+                        )
+                    }
+                    if (wasPlaying && !isNowPlaying) {
+                        persistCurrentProgress()
+                    }
+                    wasPlaying = isNowPlaying
+                }
+            }
+
+            viewModelScope.launch {
+                while (isActive) {
+                    val state = _uiState.value
+                    val audiobookId = state.audiobookId
+                    if (audiobookId != null && state.isPlaying) {
+                        persistCurrentProgress()
+                    }
+                    delay(PROGRESS_SAVE_INTERVAL_MS)
+                }
             }
         }
 
@@ -120,10 +170,39 @@ class PlayerViewModel
             }
         }
 
+        fun onSeekBack() {
+            playerEngine.seekBy(-SEEK_FORWARD_MS)
+        }
+
         fun onSeekForward() {
-            val currentPosition = _uiState.value.positionMs
-            saveProgress(currentPosition + SEEK_FORWARD_MS)
+            playerEngine.seekBy(SEEK_FORWARD_MS)
+        }
+
+        fun onTogglePlayPause() {
+            if (_uiState.value.isPlaying) {
+                playerEngine.pause()
+            } else {
+                playerEngine.play()
+            }
+        }
+
+        private fun persistCurrentProgress() {
+            val state = _uiState.value
+            val audiobookId = state.audiobookId ?: return
+            viewModelScope.launch {
+                libraryRepository.saveProgress(
+                    progress =
+                        ListeningProgress(
+                            audiobookId = audiobookId,
+                            chapterId = state.currentChapterId,
+                            positionMs = state.positionMs,
+                            updatedAtEpochMs = System.currentTimeMillis(),
+                        ),
+                    playbackSpeed = state.playbackSpeed,
+                )
+            }
         }
     }
 
 private const val SEEK_FORWARD_MS = 30_000L
+private const val PROGRESS_SAVE_INTERVAL_MS = 5_000L
