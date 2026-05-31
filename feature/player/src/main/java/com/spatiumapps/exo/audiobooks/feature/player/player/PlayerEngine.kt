@@ -1,0 +1,29 @@
+package com.spatiumapps.exo.audiobooks.feature.player.player
+
+import com.spatiumapps.exo.audiobooks.core.model.Chapter
+import kotlinx.coroutines.flow.StateFlow
+
+interface PlayerEngine {
+    val snapshot: StateFlow<PlayerSnapshot>
+
+    fun load(
+        chapters: List<Chapter>,
+        startChapterId: String?,
+        startPositionMs: Long,
+    )
+
+    fun play()
+
+    fun pause()
+
+    fun seekBy(deltaMs: Long)
+
+    fun release()
+}
+
+data class PlayerSnapshot(
+    val isPlaying: Boolean = false,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val currentChapterId: String? = null,
+)
