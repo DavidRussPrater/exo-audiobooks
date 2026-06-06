@@ -129,6 +129,34 @@ class Media3PlayerEngine
             }
         }
 
+        override fun seekToPreviousChapter() {
+            runOnPlayerThread {
+                if (player.hasPreviousMediaItem()) {
+                    player.seekToPreviousMediaItem()
+                } else if (player.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS)) {
+                    player.seekToPrevious()
+                } else {
+                    player.seekTo(0L)
+                }
+                emitSnapshot()
+                syncPositionTicker()
+            }
+        }
+
+        override fun seekToNextChapter() {
+            runOnPlayerThread {
+                if (player.hasNextMediaItem()) {
+                    player.seekToNextMediaItem()
+                } else if (player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT)) {
+                    player.seekToNext()
+                } else {
+                    player.pause()
+                }
+                emitSnapshot()
+                syncPositionTicker()
+            }
+        }
+
         override fun release() {
             runOnPlayerThread {
                 playerHandler.removeCallbacks(positionTicker)

@@ -18,6 +18,10 @@ interface PlayerEngine {
 
     fun seekBy(deltaMs: Long)
 
+    fun seekToPreviousChapter()
+
+    fun seekToNextChapter()
+
     fun release()
 }
 

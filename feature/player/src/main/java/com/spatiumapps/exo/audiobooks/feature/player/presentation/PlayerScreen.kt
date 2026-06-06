@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun PlayerScreen(
     uiState: PlayerUiState,
+    onPreviousChapter: () -> Unit,
+    onNextChapter: () -> Unit,
     onSeekBackward: () -> Unit,
     onSeekForward: () -> Unit,
     onTogglePlayPause: () -> Unit,
@@ -88,6 +90,12 @@ fun PlayerScreen(
                         Text("Duration: ${uiState.durationMs} ms")
                         Text("State: ${if (uiState.isPlaying) "Playing" else "Paused"}")
 
+                        Button(onClick = onPreviousChapter) {
+                            Text("Prev Chapter")
+                        }
+                        Button(onClick = onNextChapter) {
+                            Text("Next Chapter")
+                        }
                         Button(onClick = onSeekBackward) {
                             Text("-30s")
                         }

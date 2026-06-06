@@ -35,7 +35,7 @@ class PlayerViewModel
 
         private val fallbackAudiobookId: StateFlow<String?> =
             libraryRepository
-                .observeLibrary()
+                .observeRecentLibrary()
                 .map { library -> library.firstOrNull()?.id }
                 .distinctUntilChanged()
                 .stateIn(
@@ -160,12 +160,24 @@ class PlayerViewModel
             playerEngine.seekBy(SEEK_FORWARD_MS)
         }
 
+        fun onPreviousChapter() {
+            playerEngine.seekToPreviousChapter()
+        }
+
+        fun onNextChapter() {
+            playerEngine.seekToNextChapter()
+        }
+
         fun onTogglePlayPause() {
             if (_uiState.value.isPlaying) {
                 playerEngine.pause()
             } else {
                 playerEngine.play()
             }
+        }
+
+        fun selectAudiobook(audiobookId: String) {
+            selectedAudiobookId.value = audiobookId
         }
 
         private fun persistCurrentProgress() {
