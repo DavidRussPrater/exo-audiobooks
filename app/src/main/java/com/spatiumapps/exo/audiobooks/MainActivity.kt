@@ -92,12 +92,22 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.fillMaxSize(),
                         ) {
                             composable(AppDestinations.ONE.route) {
-                                LibraryRoute(onPersistReadPermission = ::persistReadPermission)
+                                LibraryRoute(
+                                    onPersistReadPermission = ::persistReadPermission,
+                                    onOpenBook = { audiobookId ->
+                                        playerViewModel.selectAudiobook(audiobookId)
+                                        navController.navigate(AppDestinations.TWO.route) {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                )
                             }
                             composable(AppDestinations.TWO.route) {
                                 val playerUiState by playerViewModel.uiState.collectAsStateWithLifecycle()
                                 PlayerScreen(
                                     uiState = playerUiState,
+                                    onPreviousChapter = playerViewModel::onPreviousChapter,
+                                    onNextChapter = playerViewModel::onNextChapter,
                                     onSeekBackward = playerViewModel::onSeekBack,
                                     onSeekForward = playerViewModel::onSeekForward,
                                     onTogglePlayPause = playerViewModel::onTogglePlayPause,
