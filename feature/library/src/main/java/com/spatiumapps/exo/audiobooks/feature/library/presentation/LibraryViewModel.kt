@@ -2,6 +2,7 @@ package com.spatiumapps.exo.audiobooks.feature.library.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.spatiumapps.exo.audiobooks.core.library.data.model.LibraryItem
 import com.spatiumapps.exo.audiobooks.core.library.data.repository.LibraryRepository
 import com.spatiumapps.exo.audiobooks.core.model.Audiobook
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -23,6 +24,7 @@ class LibraryViewModel
 
         init {
             observeSavedRoots()
+            observeLibrary()
         }
 
         private fun scanSummary(
@@ -114,6 +116,16 @@ class LibraryViewModel
                 }
             }
         }
+
+        private fun observeLibrary() {
+            viewModelScope.launch {
+                libraryRepository.observeLibrary().collect { library ->
+                    _uiState.update {
+                        it.copy(libraryItems = library)
+                    }
+                }
+            }
+        }
     }
 
 data class LibraryUiState(
@@ -121,6 +133,7 @@ data class LibraryUiState(
     val selectedRootUri: String? = null,
     val scanSummary: String = "No folder selected",
     val scannedBooks: List<Audiobook> = emptyList(),
+    val libraryItems: List<LibraryItem> = emptyList(),
     val savedRootUris: List<String> = emptyList(),
     val error: String? = null,
 )

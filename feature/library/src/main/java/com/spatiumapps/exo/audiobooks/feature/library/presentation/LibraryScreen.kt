@@ -16,6 +16,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -23,12 +24,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.spatiumapps.exo.audiobooks.core.library.data.model.LibraryItem
 import com.spatiumapps.exo.audiobooks.core.model.Audiobook
 import com.spatiumapps.exo.audiobooks.feature.library.R
 
 @Composable
 fun LibraryRoute(
     onPersistReadPermission: (Uri) -> Unit,
+    onOpenBook: (String) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
@@ -41,6 +44,7 @@ fun LibraryRoute(
         },
         onScanSavedRoots = viewModel::scanSavedRoots,
         onRemoveSavedRoot = viewModel::removeSavedRoot,
+        onOpenBook = onOpenBook,
         modifier = modifier,
     )
 }
@@ -51,6 +55,7 @@ fun LibraryScreen(
     onFolderSelect: (Uri) -> Unit,
     onScanSavedRoots: () -> Unit,
     onRemoveSavedRoot: (String) -> Unit,
+    onOpenBook: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val folderPicker =
@@ -98,6 +103,10 @@ fun LibraryScreen(
                 roots = uiState.savedRootUris,
                 onRemoveSavedRoot = onRemoveSavedRoot,
             )
+            LibraryBookList(
+                books = uiState.libraryItems,
+                onOpenBook = onOpenBook,
+            )
             ScannedBookList(books = uiState.scannedBooks)
         }
     }
@@ -144,6 +153,34 @@ private fun ScannedBookList(books: List<Audiobook>) {
                 items(books.take(20), key = { it.id }) { book ->
                     val author = book.author ?: stringResource(R.string.unknown_author)
                     Text("${book.title} • $author • ${book.chapters.size} chapters")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LibraryBookList(
+    books: List<LibraryItem>,
+    onOpenBook: (String) -> Unit,
+) {
+    if (books.isNotEmpty()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "Library",
+                style = MaterialTheme.typography.titleMedium,
+            )
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(books.take(50), key = { it.id }) { book ->
+                    val author = book.author ?: stringResource(R.string.unknown_author)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("${book.title} • $author")
+                        TextButton(onClick = { onOpenBook(book.id) }) {
+                            Text("Open in Player")
+                        }
+                    }
                 }
             }
         }
