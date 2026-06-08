@@ -58,7 +58,9 @@ class Media3PlayerEngine
                 }
             }
 
+        private var loadedChapters: List<Chapter> = emptyList()
         private var loadedChapterIds: List<String> = emptyList()
+        private var playbackMode: PlaybackMode = PlaybackMode.Playlist
 
         init {
             player.addListener(playerListener)
@@ -72,22 +74,52 @@ class Media3PlayerEngine
             runOnPlayerThread {
                 if (chapters.isEmpty()) return@runOnPlayerThread
 
-                val chapterIds = chapters.map { it.id }
-                if (chapterIds != loadedChapterIds) {
-                    val mediaItems =
-                        chapters.map { chapter ->
-                            MediaItem
-                                .Builder()
-                                .setMediaId(chapter.id)
-                                .setUri(chapter.sourceUri.toUri())
-                                .build()
-                        }
-                    player.setMediaItems(mediaItems, true)
-                    loadedChapterIds = chapterIds
-                }
+                loadedChapters = chapters.sortedBy { it.startPositionMs }
+                playbackMode =
+                    if (loadedChapters.map { it.sourceUri }.distinct().size == 1) {
+                        PlaybackMode.SingleSource
+                    } else {
+                        PlaybackMode.Playlist
+                    }
 
-                val startIndex = chapters.indexOfFirst { it.id == startChapterId }.takeIf { it >= 0 } ?: 0
-                player.seekTo(startIndex, startPositionMs.coerceAtLeast(0L))
+                when (playbackMode) {
+                    PlaybackMode.SingleSource -> {
+                        val sourceUri = loadedChapters.first().sourceUri.toUri()
+                        val currentSource = player.currentMediaItem?.localConfiguration?.uri?.toString()
+                        if (currentSource != loadedChapters.first().sourceUri) {
+                            player.setMediaItem(
+                                MediaItem
+                                    .Builder()
+                                    .setMediaId(loadedChapters.first().sourceUri)
+                                    .setUri(sourceUri)
+                                    .build(),
+                                true,
+                            )
+                            loadedChapterIds = loadedChapters.map { it.id }
+                        }
+                        val startChapter = loadedChapters.firstOrNull { it.id == startChapterId } ?: loadedChapters.first()
+                        val absoluteStart = startChapter.startPositionMs + startPositionMs.coerceAtLeast(0L)
+                        player.seekTo(0, absoluteStart)
+                    }
+
+                    PlaybackMode.Playlist -> {
+                        val chapterIds = loadedChapters.map { it.id }
+                        if (chapterIds != loadedChapterIds) {
+                            val mediaItems =
+                                loadedChapters.map { chapter ->
+                                    MediaItem
+                                        .Builder()
+                                        .setMediaId(chapter.id)
+                                        .setUri(chapter.sourceUri.toUri())
+                                        .build()
+                                }
+                            player.setMediaItems(mediaItems, true)
+                            loadedChapterIds = chapterIds
+                        }
+                        val startIndex = loadedChapters.indexOfFirst { it.id == startChapterId }.takeIf { it >= 0 } ?: 0
+                        player.seekTo(startIndex, startPositionMs.coerceAtLeast(0L))
+                    }
+                }
                 player.prepare()
                 emitSnapshot()
                 syncPositionTicker()
@@ -113,16 +145,37 @@ class Media3PlayerEngine
 
         override fun seekBy(deltaMs: Long) {
             runOnPlayerThread {
-                val duration = player.duration
-                val target = (player.currentPosition + deltaMs).coerceAtLeast(0L)
-                if (duration != C.TIME_UNSET && target >= duration) {
-                    if (player.hasNextMediaItem()) {
-                        player.seekToNextMediaItem()
-                    } else {
-                        player.pause()
+                when (playbackMode) {
+                    PlaybackMode.SingleSource -> {
+                        val durationMs =
+                            player.duration.takeIf { rawDuration ->
+                                rawDuration != C.TIME_UNSET && rawDuration >= 0L
+                            } ?: 0L
+                        val targetPositionMs =
+                            computeSingleSourceSeekPosition(
+                                currentPositionMs = player.currentPosition,
+                                deltaMs = deltaMs,
+                                durationMs = durationMs,
+                            )
+                        player.seekTo(0, targetPositionMs)
+                        if (durationMs > 0L && targetPositionMs >= durationMs) {
+                            player.pause()
+                        }
                     }
-                } else {
-                    player.seekTo(target)
+
+                    PlaybackMode.Playlist -> {
+                        val duration = player.duration
+                        val target = (player.currentPosition + deltaMs).coerceAtLeast(0L)
+                        if (duration != C.TIME_UNSET && target >= duration) {
+                            if (player.hasNextMediaItem()) {
+                                player.seekToNextMediaItem()
+                            } else {
+                                player.pause()
+                            }
+                        } else {
+                            player.seekTo(target)
+                        }
+                    }
                 }
                 emitSnapshot()
                 syncPositionTicker()
@@ -131,12 +184,27 @@ class Media3PlayerEngine
 
         override fun seekToPreviousChapter() {
             runOnPlayerThread {
-                if (player.hasPreviousMediaItem()) {
-                    player.seekToPreviousMediaItem()
-                } else if (player.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS)) {
-                    player.seekToPrevious()
-                } else {
-                    player.seekTo(0L)
+                when (playbackMode) {
+                    PlaybackMode.SingleSource -> {
+                        val currentChapter = currentChapterForPosition(player.currentPosition)
+                        val currentIndex = loadedChapters.indexOfFirst { it.id == currentChapter?.id }
+                        val previous = loadedChapters.getOrNull(currentIndex - 1)
+                        if (previous != null) {
+                            player.seekTo(0, previous.startPositionMs)
+                        } else {
+                            player.seekTo(0L)
+                        }
+                    }
+
+                    PlaybackMode.Playlist -> {
+                        if (player.hasPreviousMediaItem()) {
+                            player.seekToPreviousMediaItem()
+                        } else if (player.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS)) {
+                            player.seekToPrevious()
+                        } else {
+                            player.seekTo(0L)
+                        }
+                    }
                 }
                 emitSnapshot()
                 syncPositionTicker()
@@ -145,12 +213,27 @@ class Media3PlayerEngine
 
         override fun seekToNextChapter() {
             runOnPlayerThread {
-                if (player.hasNextMediaItem()) {
-                    player.seekToNextMediaItem()
-                } else if (player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT)) {
-                    player.seekToNext()
-                } else {
-                    player.pause()
+                when (playbackMode) {
+                    PlaybackMode.SingleSource -> {
+                        val currentChapter = currentChapterForPosition(player.currentPosition)
+                        val currentIndex = loadedChapters.indexOfFirst { it.id == currentChapter?.id }
+                        val next = loadedChapters.getOrNull(currentIndex + 1)
+                        if (next != null) {
+                            player.seekTo(0, next.startPositionMs)
+                        } else {
+                            player.pause()
+                        }
+                    }
+
+                    PlaybackMode.Playlist -> {
+                        if (player.hasNextMediaItem()) {
+                            player.seekToNextMediaItem()
+                        } else if (player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT)) {
+                            player.seekToNext()
+                        } else {
+                            player.pause()
+                        }
+                    }
                 }
                 emitSnapshot()
                 syncPositionTicker()
@@ -167,17 +250,20 @@ class Media3PlayerEngine
         }
 
         private fun emitSnapshot() {
+            val currentChapter = currentChapterForPosition(player.currentPosition)
             val durationMs =
-                when (val rawDuration = player.duration) {
-                    C.TIME_UNSET -> 0L
-                    else -> rawDuration.coerceAtLeast(0L)
-                }
+                currentChapter?.durationMs
+                    ?: when (val rawDuration = player.duration) {
+                        C.TIME_UNSET -> 0L
+                        else -> rawDuration.coerceAtLeast(0L)
+                    }
+            val chapterStartMs = currentChapter?.startPositionMs ?: 0L
             _snapshot.value =
                 PlayerSnapshot(
                     isPlaying = player.isPlaying,
-                    positionMs = player.currentPosition.coerceAtLeast(0L),
+                    positionMs = (player.currentPosition - chapterStartMs).coerceAtLeast(0L),
                     durationMs = durationMs,
-                    currentChapterId = player.currentMediaItem?.mediaId,
+                    currentChapterId = currentChapter?.id ?: player.currentMediaItem?.mediaId,
                 )
         }
 
@@ -200,4 +286,35 @@ class Media3PlayerEngine
                 isPositionTickerRunning = false
             }
         }
+
+        private fun currentChapterForPosition(positionMs: Long): Chapter? {
+            if (loadedChapters.isEmpty()) return null
+            return when (playbackMode) {
+                PlaybackMode.SingleSource ->
+                    loadedChapters.lastOrNull { chapter ->
+                        positionMs >= chapter.startPositionMs
+                    } ?: loadedChapters.firstOrNull()
+
+                PlaybackMode.Playlist ->
+                    loadedChapters.firstOrNull { it.id == player.currentMediaItem?.mediaId }
+            }
+        }
     }
+
+private enum class PlaybackMode {
+    Playlist,
+    SingleSource,
+}
+
+internal fun computeSingleSourceSeekPosition(
+    currentPositionMs: Long,
+    deltaMs: Long,
+    durationMs: Long,
+): Long {
+    val targetPositionMs = (currentPositionMs + deltaMs).coerceAtLeast(0L)
+    return if (durationMs > 0L) {
+        targetPositionMs.coerceAtMost(durationMs)
+    } else {
+        targetPositionMs
+    }
+}

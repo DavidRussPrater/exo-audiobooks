@@ -3,6 +3,7 @@ package com.spatiumapps.exo.audiobooks.feature.player.presentation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.spatiumapps.exo.audiobooks.core.library.data.repository.LibraryRepository
+import com.spatiumapps.exo.audiobooks.core.model.Chapter
 import com.spatiumapps.exo.audiobooks.core.model.ListeningProgress
 import com.spatiumapps.exo.audiobooks.feature.player.player.PlayerEngine
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -31,6 +32,7 @@ class PlayerViewModel
         private val playerEngine: PlayerEngine,
     ) : ViewModel() {
         private var loadedAudiobookId: String? = null
+        private var loadedChapters: List<Chapter> = emptyList()
         private val selectedAudiobookId = MutableStateFlow<String?>(null)
 
         private val fallbackAudiobookId: StateFlow<String?> =
@@ -66,6 +68,7 @@ class PlayerViewModel
                     }.collect { (book, progress) ->
                         if (book == null) {
                             loadedAudiobookId = null
+                            loadedChapters = emptyList()
                             _uiState.update {
                                 it.copy(
                                     audiobookId = null,
@@ -85,33 +88,47 @@ class PlayerViewModel
                             return@collect
                         }
 
-                        val currentChapter =
+                        val shouldReloadPlayer = loadedAudiobookId != book.id || loadedChapters != book.chapters
+                        val resumeAbsolutePositionMs =
+                            if (loadedAudiobookId == book.id && loadedChapters != book.chapters) {
+                                currentAbsolutePositionMs()
+                            } else {
+                                progress?.positionMs ?: 0L
+                            }
+                        val resumeChapter =
                             progress
                                 ?.chapterId
+                                ?.takeIf { !shouldReloadPlayer }
                                 ?.let { chapterId -> book.chapters.firstOrNull { it.id == chapterId } }
+                                ?: resolveChapterForPosition(
+                                    chapters = book.chapters,
+                                    absolutePositionMs = resumeAbsolutePositionMs,
+                                )
                                 ?: book.chapters.firstOrNull()
-                        if (loadedAudiobookId != book.id) {
+                        val restoredChapterPositionMs =
+                            (resumeAbsolutePositionMs - (resumeChapter?.startPositionMs ?: 0L)).coerceAtLeast(0L)
+                        if (shouldReloadPlayer) {
                             playerEngine.load(
                                 chapters = book.chapters,
-                                startChapterId = currentChapter?.id,
-                                startPositionMs = progress?.positionMs ?: 0L,
+                                startChapterId = resumeChapter?.id,
+                                startPositionMs = restoredChapterPositionMs,
                             )
                             loadedAudiobookId = book.id
+                            loadedChapters = book.chapters
                         }
                         _uiState.update {
-                            val dbPositionMs = progress?.positionMs ?: 0L
                             it.copy(
                                 audiobookId = book.id,
                                 title = book.title,
                                 author = book.author.orEmpty(),
                                 coverArtUri = book.coverUri,
-                                currentChapterId = currentChapter?.id,
-                                chapterTitle = currentChapter?.title.orEmpty(),
+                                currentChapterId = resumeChapter?.id,
+                                chapterTitle = resumeChapter?.title.orEmpty(),
                                 chapterCount = book.chapters.size,
                                 // While actively playing, trust the live engine snapshot to avoid UI snapping.
-                                positionMs = if (it.isPlaying) it.positionMs else dbPositionMs,
+                                positionMs = if (it.isPlaying) it.positionMs else restoredChapterPositionMs,
                                 // Player UI seekbar is chapter-based, so keep duration chapter-scoped.
-                                durationMs = currentChapter?.durationMs ?: 0L,
+                                durationMs = resumeChapter?.durationMs ?: 0L,
                                 isLoading = false,
                                 error = null,
                             )
@@ -183,20 +200,38 @@ class PlayerViewModel
         private fun persistCurrentProgress() {
             val state = _uiState.value
             val audiobookId = state.audiobookId ?: return
+            val chapterStartPositionMs =
+                loadedChapters.firstOrNull { it.id == state.currentChapterId }?.startPositionMs ?: 0L
             viewModelScope.launch {
                 libraryRepository.saveProgress(
                     progress =
                         ListeningProgress(
                             audiobookId = audiobookId,
                             chapterId = state.currentChapterId,
-                            positionMs = state.positionMs,
+                            positionMs = chapterStartPositionMs + state.positionMs,
                             updatedAtEpochMs = System.currentTimeMillis(),
                         ),
                     playbackSpeed = state.playbackSpeed,
                 )
             }
         }
+
+        private fun currentAbsolutePositionMs(): Long {
+            val state = _uiState.value
+            val chapterStartPositionMs =
+                loadedChapters.firstOrNull { it.id == state.currentChapterId }?.startPositionMs ?: 0L
+            return chapterStartPositionMs + state.positionMs
+        }
     }
+
+internal fun resolveChapterForPosition(
+    chapters: List<Chapter>,
+    absolutePositionMs: Long,
+): Chapter? =
+    chapters
+        .sortedBy { it.startPositionMs }
+        .lastOrNull { chapter -> absolutePositionMs >= chapter.startPositionMs }
+        ?: chapters.firstOrNull()
 
 private const val SEEK_FORWARD_MS = 30_000L
 private const val PROGRESS_SAVE_INTERVAL_MS = 5_000L
