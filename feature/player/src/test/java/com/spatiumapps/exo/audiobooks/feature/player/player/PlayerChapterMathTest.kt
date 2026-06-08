@@ -2,8 +2,8 @@ package com.spatiumapps.exo.audiobooks.feature.player.player
 
 import com.spatiumapps.exo.audiobooks.core.model.Chapter
 import com.spatiumapps.exo.audiobooks.feature.player.presentation.resolveChapterForPosition
-import org.junit.Test
 import org.junit.Assert.assertEquals
+import org.junit.Test
 
 class PlayerChapterMathTest {
     @Test
@@ -42,6 +42,21 @@ class PlayerChapterMathTest {
         val chapter = resolveChapterForPosition(chapters = chapters, absolutePositionMs = 18_000L)
 
         assertEquals("chapter-2", chapter?.id)
+    }
+
+    @Test
+    fun `resolveChapterForPosition supports restarting current chapter from absolute position`() {
+        val chapters =
+            listOf(
+                chapter(id = "chapter-1", startPositionMs = 0L, durationMs = 10_000L),
+                chapter(id = "chapter-2", startPositionMs = 10_000L, durationMs = 12_000L),
+                chapter(id = "chapter-3", startPositionMs = 22_000L, durationMs = 8_000L),
+            )
+
+        val chapter = resolveChapterForPosition(chapters = chapters, absolutePositionMs = 24_500L)
+
+        assertEquals("chapter-3", chapter?.id)
+        assertEquals(22_000L, chapter?.startPositionMs)
     }
 
     private fun chapter(

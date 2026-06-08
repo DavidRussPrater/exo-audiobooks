@@ -186,24 +186,13 @@ class Media3PlayerEngine
             runOnPlayerThread {
                 when (playbackMode) {
                     PlaybackMode.SingleSource -> {
-                        val currentChapter = currentChapterForPosition(player.currentPosition)
-                        val currentIndex = loadedChapters.indexOfFirst { it.id == currentChapter?.id }
-                        val previous = loadedChapters.getOrNull(currentIndex - 1)
-                        if (previous != null) {
-                            player.seekTo(0, previous.startPositionMs)
-                        } else {
-                            player.seekTo(0L)
-                        }
+                        val currentChapterStartMs =
+                            currentChapterForPosition(player.currentPosition)?.startPositionMs ?: 0L
+                        player.seekTo(0, currentChapterStartMs)
                     }
 
                     PlaybackMode.Playlist -> {
-                        if (player.hasPreviousMediaItem()) {
-                            player.seekToPreviousMediaItem()
-                        } else if (player.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS)) {
-                            player.seekToPrevious()
-                        } else {
-                            player.seekTo(0L)
-                        }
+                        player.seekTo(player.currentMediaItemIndex.coerceAtLeast(0), 0L)
                     }
                 }
                 emitSnapshot()

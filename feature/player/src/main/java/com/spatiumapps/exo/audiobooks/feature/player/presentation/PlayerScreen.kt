@@ -91,7 +91,7 @@ fun PlayerScreen(
                         Text("State: ${if (uiState.isPlaying) "Playing" else "Paused"}")
 
                         Button(onClick = onPreviousChapter) {
-                            Text("Prev Chapter")
+                            Text("Restart Chapter")
                         }
                         Button(onClick = onNextChapter) {
                             Text("Next Chapter")
