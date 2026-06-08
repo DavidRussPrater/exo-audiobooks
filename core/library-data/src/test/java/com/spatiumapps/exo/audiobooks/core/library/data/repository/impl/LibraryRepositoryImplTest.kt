@@ -232,6 +232,7 @@ class LibraryRepositoryImplTest {
                                 id = "chapter-1",
                                 title = "Chapter 1",
                                 sourceUri = sourceUri,
+                                startPositionMs = 0L,
                                 durationMs = 1000L,
                                 trackNumber = 1,
                             ),
@@ -242,6 +243,7 @@ class LibraryRepositoryImplTest {
 
             val loaded = repository.observeAudiobookDetails("book-1").first()
             assertEquals(sourceUri, loaded?.chapters?.firstOrNull()?.sourceUri)
+            assertEquals(0L, loaded?.chapters?.firstOrNull()?.startPositionMs)
         }
 
     @Test
@@ -329,6 +331,7 @@ class LibraryRepositoryImplTest {
             id = id,
             title = id,
             sourceUri = "content://chapter/$id",
+            startPositionMs = 0L,
             durationMs = 1000L,
             trackNumber = 1,
         )

@@ -23,6 +23,7 @@ data class ChapterEntity(
     val title: String,
     val titleSource: String,
     val sourceUri: String,
+    val startPositionMs: Long,
     val durationMs: Long,
     val trackNumber: Int?,
 )

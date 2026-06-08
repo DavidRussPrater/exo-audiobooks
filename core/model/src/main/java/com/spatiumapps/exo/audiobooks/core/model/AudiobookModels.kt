@@ -19,6 +19,7 @@ data class Chapter(
     val id: String,
     val title: String,
     val sourceUri: String,
+    val startPositionMs: Long = 0L,
     val durationMs: Long,
     val trackNumber: Int? = null,
 )

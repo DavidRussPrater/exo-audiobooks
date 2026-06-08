@@ -1,7 +1,9 @@
 package com.spatiumapps.exo.audiobooks.di
 
 import android.content.Context
+import androidx.room.migration.Migration
 import androidx.room.Room
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.spatiumapps.exo.audiobooks.core.database.ExoAudiobooksDatabase
 import com.spatiumapps.exo.audiobooks.core.database.dao.AudiobookDao
 import com.spatiumapps.exo.audiobooks.core.database.dao.ChapterDao
@@ -27,7 +29,7 @@ object DatabaseModule {
                 context,
                 ExoAudiobooksDatabase::class.java,
                 "exo_audiobooks.db",
-            ).fallbackToDestructiveMigration(dropAllTables = true)
+            ).addMigrations(MIGRATION_1_2)
             .build()
 
     @Provides
@@ -42,3 +44,12 @@ object DatabaseModule {
     @Provides
     fun provideLibraryRootDao(database: ExoAudiobooksDatabase): LibraryRootDao = database.libraryRootDao()
 }
+
+private val MIGRATION_1_2 =
+    object : Migration(1, 2) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "ALTER TABLE chapters ADD COLUMN startPositionMs INTEGER NOT NULL DEFAULT 0",
+            )
+        }
+    }

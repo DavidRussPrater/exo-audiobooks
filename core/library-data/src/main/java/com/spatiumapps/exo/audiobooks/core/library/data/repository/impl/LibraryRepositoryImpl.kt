@@ -180,6 +180,7 @@ class LibraryRepositoryImpl(
                         title = chapter.title,
                         titleSource = SOURCE_SCAN,
                         sourceUri = chapter.sourceUri,
+                        startPositionMs = chapter.startPositionMs,
                         durationMs = chapter.durationMs,
                         trackNumber = chapter.trackNumber,
                     )
@@ -245,6 +246,7 @@ class LibraryRepositoryImpl(
                         id = chapter.id,
                         title = chapter.title,
                         sourceUri = chapter.sourceUri,
+                        startPositionMs = chapter.startPositionMs,
                         durationMs = chapter.durationMs,
                         trackNumber = chapter.trackNumber,
                     )
