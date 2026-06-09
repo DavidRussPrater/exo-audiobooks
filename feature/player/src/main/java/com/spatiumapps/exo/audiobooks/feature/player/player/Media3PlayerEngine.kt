@@ -32,9 +32,11 @@ class Media3PlayerEngine
         private val playerHandler = Handler(player.applicationLooper)
         private val positionUpdateIntervalMs = 250L
         private var isPositionTickerRunning = false
+        private var isReleased = false
         private val positionTicker =
             object : Runnable {
                 override fun run() {
+                    if (isReleased) return
                     emitSnapshot()
                     if (player.isPlaying) {
                         playerHandler.postDelayed(this, positionUpdateIntervalMs)
@@ -51,7 +53,8 @@ class Media3PlayerEngine
                 ) {
                     if (
                         events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED) ||
-                        events.contains(Player.EVENT_IS_PLAYING_CHANGED)
+                        events.contains(Player.EVENT_IS_PLAYING_CHANGED) ||
+                        events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)
                     ) {
                         syncPositionTicker()
                     }
@@ -165,7 +168,7 @@ class Media3PlayerEngine
                                 durationMs = durationMs,
                             )
                         player.seekTo(0, targetPositionMs)
-                        if (durationMs > 0L && targetPositionMs >= durationMs) {
+                        if (durationMs in 1..targetPositionMs) {
                             player.pause()
                         }
                     }
@@ -247,7 +250,7 @@ class Media3PlayerEngine
                     PlaybackMode.Playlist -> {
                         if (player.hasNextMediaItem()) {
                             player.seekToNextMediaItem()
-                        } else if (player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT)) {
+                        } else if (player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)) {
                             player.seekToNext()
                         } else {
                             player.pause()
@@ -261,6 +264,7 @@ class Media3PlayerEngine
 
         override fun release() {
             runOnPlayerThread {
+                isReleased = true
                 playerHandler.removeCallbacks(positionTicker)
                 isPositionTickerRunning = false
                 player.removeListener(playerListener)
@@ -269,18 +273,46 @@ class Media3PlayerEngine
         }
 
         private fun emitSnapshot(error: String? = _snapshot.value.error) {
-            val currentChapter = currentChapterForPosition(player.currentPosition)
+            val currentChapter =
+                when (playbackMode) {
+                    PlaybackMode.SingleSource -> currentChapterForPosition(player.currentPosition)
+                    PlaybackMode.Playlist ->
+                        loadedChapters.firstOrNull { it.id == player.currentMediaItem?.mediaId }
+                            ?: currentChapterForPosition(player.currentPosition)
+                }
             val durationMs =
-                currentChapter?.durationMs
-                    ?: when (val rawDuration = player.duration) {
-                        C.TIME_UNSET -> 0L
-                        else -> rawDuration.coerceAtLeast(0L)
+                when (playbackMode) {
+                    PlaybackMode.SingleSource -> {
+                        currentChapter?.durationMs
+                            ?: loadedChapters.firstOrNull()?.durationMs
+                            ?: 0L
                     }
-            val chapterStartMs = currentChapter?.startPositionMs ?: 0L
+
+                    PlaybackMode.Playlist ->
+                        currentChapter?.durationMs
+                            ?: when (val rawDuration = player.duration) {
+                                C.TIME_UNSET -> 0L
+                                else -> rawDuration.coerceAtLeast(0L)
+                            }
+                }
+            val positionMs =
+                when (playbackMode) {
+                    PlaybackMode.SingleSource -> {
+                        val chapterStartMs = currentChapter?.startPositionMs ?: 0L
+                        (player.currentPosition - chapterStartMs)
+                            .coerceAtLeast(0L)
+                            .let { pos ->
+                                if (durationMs > 0) pos.coerceAtMost(durationMs) else pos
+                            }
+                    }
+
+                    PlaybackMode.Playlist ->
+                        player.currentPosition.coerceAtLeast(0L).coerceAtMost(durationMs.coerceAtLeast(0L))
+                }
             _snapshot.value =
                 PlayerSnapshot(
                     isPlaying = player.isPlaying,
-                    positionMs = (player.currentPosition - chapterStartMs).coerceAtLeast(0L),
+                    positionMs = positionMs,
                     durationMs = durationMs,
                     currentChapterId = currentChapter?.id ?: player.currentMediaItem?.mediaId,
                     error = error,
@@ -288,6 +320,7 @@ class Media3PlayerEngine
         }
 
         private inline fun runOnPlayerThread(crossinline block: () -> Unit) {
+            if (isReleased) return
             if (Looper.myLooper() == player.applicationLooper) {
                 block()
             } else {
@@ -296,6 +329,7 @@ class Media3PlayerEngine
         }
 
         private fun syncPositionTicker() {
+            if (isReleased) return
             if (player.isPlaying) {
                 if (!isPositionTickerRunning) {
                     isPositionTickerRunning = true
@@ -315,8 +349,12 @@ class Media3PlayerEngine
                         positionMs >= chapter.startPositionMs
                     } ?: loadedChapters.firstOrNull()
 
-                PlaybackMode.Playlist ->
-                    loadedChapters.firstOrNull { it.id == player.currentMediaItem?.mediaId }
+                PlaybackMode.Playlist -> {
+                    val currentMediaId = player.currentMediaItem?.mediaId
+                    loadedChapters.lastOrNull { chapter ->
+                        chapter.sourceUri == currentMediaId && player.currentPosition >= chapter.startPositionMs
+                    } ?: loadedChapters.firstOrNull { it.id == currentMediaId }
+                }
             }
         }
     }
