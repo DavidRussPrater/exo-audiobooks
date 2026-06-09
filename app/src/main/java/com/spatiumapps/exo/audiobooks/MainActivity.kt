@@ -37,7 +37,7 @@ import androidx.navigation.compose.rememberNavController
 import com.spatiumapps.exo.audiobooks.feature.library.presentation.LibraryRoute
 import com.spatiumapps.exo.audiobooks.feature.player.presentation.PlayerScreen
 import com.spatiumapps.exo.audiobooks.feature.player.presentation.PlayerViewModel
-import com.spatiumapps.exo.audiobooks.ui.theme.SkeletonAndroidProjectTheme
+import com.spatiumapps.exo.audiobooks.ui.theme.ExoAudiobooksTheme
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            SkeletonAndroidProjectTheme {
+            ExoAudiobooksTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
@@ -164,7 +164,7 @@ private fun MainActivity.persistReadPermission(uri: Uri) {
 @Preview(showBackground = true)
 @Composable
 private fun TabOnePreview() {
-    SkeletonAndroidProjectTheme {
+    ExoAudiobooksTheme {
         AppTabScreen(
             titleRes = R.string.library,
             contentText = "Preview Data",

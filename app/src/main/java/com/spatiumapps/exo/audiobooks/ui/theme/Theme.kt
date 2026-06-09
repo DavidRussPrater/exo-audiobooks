@@ -42,7 +42,7 @@ private val LightColorScheme =
     )
 
 @Composable
-fun SkeletonAndroidProjectTheme(
+fun ExoAudiobooksTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
