@@ -88,7 +88,8 @@ class PlayerViewModel
                             return@collect
                         }
 
-                        val shouldReloadPlayer = loadedAudiobookId != book.id || loadedChapters != book.chapters
+                        val shouldReloadPlayer =
+                            loadedAudiobookId != book.id || loadedChapters != book.chapters
                         val resumeAbsolutePositionMs =
                             if (loadedAudiobookId == book.id && loadedChapters != book.chapters) {
                                 currentAbsolutePositionMs()
@@ -106,7 +107,12 @@ class PlayerViewModel
                                 )
                                 ?: book.chapters.firstOrNull()
                         val restoredChapterPositionMs =
-                            (resumeAbsolutePositionMs - (resumeChapter?.startPositionMs ?: 0L)).coerceAtLeast(0L)
+                            (
+                                resumeAbsolutePositionMs - (
+                                    resumeChapter?.startPositionMs
+                                        ?: 0L
+                                )
+                            ).coerceAtLeast(0L)
                         if (shouldReloadPlayer) {
                             playerEngine.load(
                                 chapters = book.chapters,
@@ -138,22 +144,22 @@ class PlayerViewModel
 
             viewModelScope.launch {
                 var wasPlaying = false
-                    playerEngine.snapshot.collect { snapshot ->
-                        val isNowPlaying = snapshot.isPlaying
-                        _uiState.update {
-                            it.copy(
-                                currentChapterId = snapshot.currentChapterId ?: it.currentChapterId,
-                                positionMs = snapshot.positionMs,
-                                durationMs =
-                                    snapshot.durationMs.takeIf { value -> value > 0L }
-                                        ?: it.durationMs,
-                                isPlaying = isNowPlaying,
-                                isLoading = if (snapshot.error != null) false else it.isLoading,
-                                error = snapshot.error,
-                            )
-                        }
-                        if (wasPlaying && !isNowPlaying) {
-                            persistCurrentProgress()
+                playerEngine.snapshot.collect { snapshot ->
+                    val isNowPlaying = snapshot.isPlaying
+                    _uiState.update {
+                        it.copy(
+                            currentChapterId = snapshot.currentChapterId ?: it.currentChapterId,
+                            positionMs = snapshot.positionMs,
+                            durationMs =
+                                snapshot.durationMs.takeIf { value -> value > 0L }
+                                    ?: it.durationMs,
+                            isPlaying = isNowPlaying,
+                            isLoading = if (snapshot.error != null) false else it.isLoading,
+                            error = snapshot.error,
+                        )
+                    }
+                    if (wasPlaying && !isNowPlaying) {
+                        persistCurrentProgress()
                     }
                     wasPlaying = isNowPlaying
                 }

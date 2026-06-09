@@ -113,13 +113,30 @@ class AndroidLibraryScannerUtilsTest {
     fun decodeChapterListAtom_parsesChapterListTitlesAndOffsets() {
         val payload =
             byteArrayOf(
-                0x00, 0x00, 0x00, 0x00,
+                0x00,
+                0x00,
+                0x00,
+                0x00,
                 0x02,
-                0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                0x00,
+                0x00,
+                0x00,
+                0x00,
+                0x00,
+                0x00,
+                0x00,
+                0x00,
                 0x09,
             ) + "Chapter 1".toByteArray() +
                 byteArrayOf(
-                    0x00, 0x00, 0x00, 0x00, 0x00, 0x00.toByte(), 0xBB.toByte(), 0x80.toByte(),
+                    0x00,
+                    0x00,
+                    0x00,
+                    0x00,
+                    0x00,
+                    0x00.toByte(),
+                    0xBB.toByte(),
+                    0x80.toByte(),
                     0x09,
                 ) + "Chapter 2".toByteArray()
 
@@ -145,5 +162,4 @@ class AndroidLibraryScannerUtilsTest {
 
         assertEquals("Chapter 7", title)
     }
-
 }

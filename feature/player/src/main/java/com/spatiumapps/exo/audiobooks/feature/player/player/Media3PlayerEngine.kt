@@ -6,8 +6,8 @@ import android.os.Looper
 import androidx.core.net.toUri
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
-import androidx.media3.common.Player
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.spatiumapps.exo.audiobooks.core.model.Chapter
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -95,7 +95,11 @@ class Media3PlayerEngine
                 when (playbackMode) {
                     PlaybackMode.SingleSource -> {
                         val sourceUri = loadedChapters.first().sourceUri.toUri()
-                        val currentSource = player.currentMediaItem?.localConfiguration?.uri?.toString()
+                        val currentSource =
+                            player.currentMediaItem
+                                ?.localConfiguration
+                                ?.uri
+                                ?.toString()
                         if (currentSource != loadedChapters.first().sourceUri) {
                             player.setMediaItem(
                                 MediaItem
@@ -107,8 +111,11 @@ class Media3PlayerEngine
                             )
                             loadedChapterIds = loadedChapters.map { it.id }
                         }
-                        val startChapter = loadedChapters.firstOrNull { it.id == startChapterId } ?: loadedChapters.first()
-                        val absoluteStart = startChapter.startPositionMs + startPositionMs.coerceAtLeast(0L)
+                        val startChapter =
+                            loadedChapters.firstOrNull { it.id == startChapterId }
+                                ?: loadedChapters.first()
+                        val absoluteStart =
+                            startChapter.startPositionMs + startPositionMs.coerceAtLeast(0L)
                         player.seekTo(0, absoluteStart)
                     }
 
@@ -126,7 +133,9 @@ class Media3PlayerEngine
                             player.setMediaItems(mediaItems, true)
                             loadedChapterIds = chapterIds
                         }
-                        val startIndex = loadedChapters.indexOfFirst { it.id == startChapterId }.takeIf { it >= 0 } ?: 0
+                        val startIndex =
+                            loadedChapters.indexOfFirst { it.id == startChapterId }.takeIf { it >= 0 }
+                                ?: 0
                         player.seekTo(startIndex, startPositionMs.coerceAtLeast(0L))
                     }
                 }
@@ -199,7 +208,8 @@ class Media3PlayerEngine
                         val currentChapter = currentChapterForPosition(player.currentPosition)
                         val currentChapterStartMs = currentChapter?.startPositionMs ?: 0L
                         val currentIndex = loadedChapters.indexOfFirst { it.id == currentChapter?.id }
-                        val positionWithinChapterMs = (player.currentPosition - currentChapterStartMs).coerceAtLeast(0L)
+                        val positionWithinChapterMs =
+                            (player.currentPosition - currentChapterStartMs).coerceAtLeast(0L)
                         val shouldGoToPreviousChapter =
                             shouldSeekToPreviousChapter(
                                 positionWithinChapterMs = positionWithinChapterMs,
@@ -275,10 +285,14 @@ class Media3PlayerEngine
         private fun emitSnapshot(error: String? = _snapshot.value.error) {
             val currentChapter =
                 when (playbackMode) {
-                    PlaybackMode.SingleSource -> currentChapterForPosition(player.currentPosition)
-                    PlaybackMode.Playlist ->
+                    PlaybackMode.SingleSource -> {
+                        currentChapterForPosition(player.currentPosition)
+                    }
+
+                    PlaybackMode.Playlist -> {
                         loadedChapters.firstOrNull { it.id == player.currentMediaItem?.mediaId }
                             ?: currentChapterForPosition(player.currentPosition)
+                    }
                 }
             val durationMs =
                 when (playbackMode) {
@@ -288,12 +302,13 @@ class Media3PlayerEngine
                             ?: 0L
                     }
 
-                    PlaybackMode.Playlist ->
+                    PlaybackMode.Playlist -> {
                         currentChapter?.durationMs
                             ?: when (val rawDuration = player.duration) {
                                 C.TIME_UNSET -> 0L
                                 else -> rawDuration.coerceAtLeast(0L)
                             }
+                    }
                 }
             val positionMs =
                 when (playbackMode) {
@@ -306,8 +321,11 @@ class Media3PlayerEngine
                             }
                     }
 
-                    PlaybackMode.Playlist ->
-                        player.currentPosition.coerceAtLeast(0L).coerceAtMost(durationMs.coerceAtLeast(0L))
+                    PlaybackMode.Playlist -> {
+                        player.currentPosition
+                            .coerceAtLeast(0L)
+                            .coerceAtMost(durationMs.coerceAtLeast(0L))
+                    }
                 }
             _snapshot.value =
                 PlayerSnapshot(
@@ -344,10 +362,11 @@ class Media3PlayerEngine
         private fun currentChapterForPosition(positionMs: Long): Chapter? {
             if (loadedChapters.isEmpty()) return null
             return when (playbackMode) {
-                PlaybackMode.SingleSource ->
+                PlaybackMode.SingleSource -> {
                     loadedChapters.lastOrNull { chapter ->
                         positionMs >= chapter.startPositionMs
                     } ?: loadedChapters.firstOrNull()
+                }
 
                 PlaybackMode.Playlist -> {
                     val currentMediaId = player.currentMediaItem?.mediaId

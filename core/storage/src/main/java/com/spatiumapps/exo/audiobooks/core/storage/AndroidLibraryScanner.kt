@@ -1,8 +1,8 @@
 package com.spatiumapps.exo.audiobooks.core.storage
 
 import android.content.Context
-import android.media.MediaMetadataRetriever
 import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import androidx.media3.common.C
@@ -16,11 +16,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import java.nio.ByteBuffer
-import java.nio.charset.Charset
 import java.io.BufferedInputStream
 import java.io.DataInputStream
 import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.charset.Charset
 import java.util.Locale
 
 class AndroidLibraryScanner(
@@ -434,7 +434,8 @@ internal fun isChapterTrack(trackFormat: MediaFormat): Boolean {
     val mimeType = trackFormat.getString(MediaFormat.KEY_MIME).orEmpty().lowercase(Locale.US)
     return mimeType.startsWith("text/") ||
         mimeType.contains("subtitle") ||
-        mimeType in setOf(
+        mimeType in
+        setOf(
             "application/tx3g",
             "application/x-subrip",
             "application/mp4vtt",
@@ -614,13 +615,19 @@ private fun readAtoms(
         val atomType = atomTypeBytes.toString(Charsets.US_ASCII)
         val actualAtomSize =
             when (atomSize) {
-                0L -> bytesAvailable - bytesRead + MP4_ATOM_HEADER_BYTES
+                0L -> {
+                    bytesAvailable - bytesRead + MP4_ATOM_HEADER_BYTES
+                }
+
                 1L -> {
                     val extendedSize = stream.readLong()
                     bytesRead += 8
                     extendedSize
                 }
-                else -> atomSize
+
+                else -> {
+                    atomSize
+                }
             }
         val headerBytes = if (atomSize == 1L) 16 else MP4_ATOM_HEADER_BYTES
         val payloadSize = (actualAtomSize - headerBytes).coerceAtLeast(0L)

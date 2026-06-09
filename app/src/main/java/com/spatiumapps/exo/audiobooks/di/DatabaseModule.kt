@@ -27,10 +27,8 @@ object DatabaseModule {
                 context,
                 ExoAudiobooksDatabase::class.java,
                 "exo_audiobooks.db",
-            )
-            .fallbackToDestructiveMigration(dropAllTables = true)
+            ).fallbackToDestructiveMigration(dropAllTables = true)
             .build()
-
 
     @Provides
     fun provideAudiobookDao(database: ExoAudiobooksDatabase): AudiobookDao = database.audiobookDao()
