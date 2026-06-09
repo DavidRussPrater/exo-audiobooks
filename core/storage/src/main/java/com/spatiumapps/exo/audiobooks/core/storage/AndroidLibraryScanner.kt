@@ -8,6 +8,7 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Timeline
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.inspector.MediaExtractorCompat
 import androidx.media3.inspector.MetadataRetriever
 import com.spatiumapps.exo.audiobooks.core.model.Audiobook
@@ -23,6 +24,7 @@ import java.nio.ByteBuffer
 import java.nio.charset.Charset
 import java.util.Locale
 
+@UnstableApi
 class AndroidLibraryScanner(
     private val context: Context,
 ) : LibraryScanner {
@@ -634,13 +636,15 @@ private fun readAtoms(
 
         when (atomType) {
             "mvhd" -> {
-                val payload = stream.readNBytes(payloadSize.toInt())
+                val payload = ByteArray(payloadSize.toInt())
+                stream.readFully(payload)
                 bytesRead += payloadSize
                 currentMovieTimescale = parseMovieHeaderTimescale(payload) ?: currentMovieTimescale
             }
 
             "chpl" -> {
-                val payload = stream.readNBytes(payloadSize.toInt())
+                val payload = ByteArray(payloadSize.toInt())
+                stream.readFully(payload)
                 return Mp4ChapterListParseResult(
                     movieTimescale = currentMovieTimescale,
                     chapterListPayload = payload,
@@ -841,7 +845,7 @@ private data class RawChapterRecord(
     val title: String,
 )
 
-private data class Mp4ChapterListParseResult(
+private class Mp4ChapterListParseResult(
     val movieTimescale: Long?,
     val chapterListPayload: ByteArray,
 )
