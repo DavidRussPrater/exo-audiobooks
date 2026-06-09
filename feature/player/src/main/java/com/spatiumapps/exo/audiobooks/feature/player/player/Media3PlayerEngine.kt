@@ -7,6 +7,7 @@ import androidx.core.net.toUri
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.PlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import com.spatiumapps.exo.audiobooks.core.model.Chapter
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -55,6 +56,12 @@ class Media3PlayerEngine
                         syncPositionTicker()
                     }
                     emitSnapshot()
+                }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    emitSnapshot(
+                        error = error.message?.takeIf { it.isNotBlank() } ?: "Playback failed",
+                    )
                 }
             }
 
@@ -121,7 +128,7 @@ class Media3PlayerEngine
                     }
                 }
                 player.prepare()
-                emitSnapshot()
+                emitSnapshot(error = null)
                 syncPositionTicker()
             }
         }
@@ -186,13 +193,36 @@ class Media3PlayerEngine
             runOnPlayerThread {
                 when (playbackMode) {
                     PlaybackMode.SingleSource -> {
-                        val currentChapterStartMs =
-                            currentChapterForPosition(player.currentPosition)?.startPositionMs ?: 0L
-                        player.seekTo(0, currentChapterStartMs)
+                        val currentChapter = currentChapterForPosition(player.currentPosition)
+                        val currentChapterStartMs = currentChapter?.startPositionMs ?: 0L
+                        val currentIndex = loadedChapters.indexOfFirst { it.id == currentChapter?.id }
+                        val positionWithinChapterMs = (player.currentPosition - currentChapterStartMs).coerceAtLeast(0L)
+                        val shouldGoToPreviousChapter =
+                            shouldSeekToPreviousChapter(
+                                positionWithinChapterMs = positionWithinChapterMs,
+                                thresholdMs = PREVIOUS_CHAPTER_THRESHOLD_MS,
+                            )
+                        val previousChapter = loadedChapters.getOrNull(currentIndex - 1)
+
+                        if (shouldGoToPreviousChapter && previousChapter != null) {
+                            player.seekTo(0, previousChapter.startPositionMs)
+                        } else {
+                            player.seekTo(0, currentChapterStartMs)
+                        }
                     }
 
                     PlaybackMode.Playlist -> {
-                        player.seekTo(player.currentMediaItemIndex.coerceAtLeast(0), 0L)
+                        val shouldGoToPreviousChapter =
+                            shouldSeekToPreviousChapter(
+                                positionWithinChapterMs = player.currentPosition.coerceAtLeast(0L),
+                                thresholdMs = PREVIOUS_CHAPTER_THRESHOLD_MS,
+                            )
+
+                        if (shouldGoToPreviousChapter && player.hasPreviousMediaItem()) {
+                            player.seekToPreviousMediaItem()
+                        } else {
+                            player.seekTo(player.currentMediaItemIndex.coerceAtLeast(0), 0L)
+                        }
                     }
                 }
                 emitSnapshot()
@@ -238,7 +268,7 @@ class Media3PlayerEngine
             }
         }
 
-        private fun emitSnapshot() {
+        private fun emitSnapshot(error: String? = _snapshot.value.error) {
             val currentChapter = currentChapterForPosition(player.currentPosition)
             val durationMs =
                 currentChapter?.durationMs
@@ -253,6 +283,7 @@ class Media3PlayerEngine
                     positionMs = (player.currentPosition - chapterStartMs).coerceAtLeast(0L),
                     durationMs = durationMs,
                     currentChapterId = currentChapter?.id ?: player.currentMediaItem?.mediaId,
+                    error = error,
                 )
         }
 
@@ -295,6 +326,11 @@ private enum class PlaybackMode {
     SingleSource,
 }
 
+internal fun shouldSeekToPreviousChapter(
+    positionWithinChapterMs: Long,
+    thresholdMs: Long,
+): Boolean = positionWithinChapterMs <= thresholdMs.coerceAtLeast(0L)
+
 internal fun computeSingleSourceSeekPosition(
     currentPositionMs: Long,
     deltaMs: Long,
@@ -307,3 +343,5 @@ internal fun computeSingleSourceSeekPosition(
         targetPositionMs
     }
 }
+
+private const val PREVIOUS_CHAPTER_THRESHOLD_MS = 5_000L

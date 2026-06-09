@@ -30,4 +30,5 @@ data class PlayerSnapshot(
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val currentChapterId: String? = null,
+    val error: String? = null,
 )

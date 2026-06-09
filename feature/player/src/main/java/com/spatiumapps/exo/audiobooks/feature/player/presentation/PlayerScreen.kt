@@ -29,8 +29,8 @@ fun PlayerScreen(
 ) {
     val screenState =
         when {
-            uiState.isLoading -> PlayerScreenState.Loading
             uiState.error != null -> PlayerScreenState.Empty
+            uiState.isLoading -> PlayerScreenState.Loading
             else -> PlayerScreenState.Ready
         }
 
@@ -91,7 +91,7 @@ fun PlayerScreen(
                         Text("State: ${if (uiState.isPlaying) "Playing" else "Paused"}")
 
                         Button(onClick = onPreviousChapter) {
-                            Text("Restart Chapter")
+                            Text("Prev Chapter")
                         }
                         Button(onClick = onNextChapter) {
                             Text("Next Chapter")

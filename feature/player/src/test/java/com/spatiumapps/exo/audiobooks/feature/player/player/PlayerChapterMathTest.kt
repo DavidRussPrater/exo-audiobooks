@@ -7,6 +7,28 @@ import org.junit.Test
 
 class PlayerChapterMathTest {
     @Test
+    fun `shouldSeekToPreviousChapter returns true near chapter start`() {
+        val shouldGoToPrevious =
+            shouldSeekToPreviousChapter(
+                positionWithinChapterMs = 4_000L,
+                thresholdMs = 5_000L,
+            )
+
+        assertEquals(true, shouldGoToPrevious)
+    }
+
+    @Test
+    fun `shouldSeekToPreviousChapter returns false after threshold`() {
+        val shouldGoToPrevious =
+            shouldSeekToPreviousChapter(
+                positionWithinChapterMs = 6_000L,
+                thresholdMs = 5_000L,
+            )
+
+        assertEquals(false, shouldGoToPrevious)
+    }
+
+    @Test
     fun `computeSingleSourceSeekPosition seeks backward across chapter boundaries`() {
         val targetPositionMs =
             computeSingleSourceSeekPosition(
