@@ -88,21 +88,21 @@ class MainActivity : ComponentActivity() {
                     ) {
                         NavHost(
                             navController = navController,
-                            startDestination = AppDestinations.ONE.route,
+                            startDestination = AppDestinations.LIBRARY.route,
                             modifier = Modifier.fillMaxSize(),
                         ) {
-                            composable(AppDestinations.ONE.route) {
+                            composable(AppDestinations.LIBRARY.route) {
                                 LibraryRoute(
                                     onPersistReadPermission = ::persistReadPermission,
                                     onOpenBook = { audiobookId ->
                                         playerViewModel.selectAudiobook(audiobookId)
-                                        navController.navigate(AppDestinations.TWO.route) {
+                                        navController.navigate(AppDestinations.PLAYER.route) {
                                             launchSingleTop = true
                                         }
                                     },
                                 )
                             }
-                            composable(AppDestinations.TWO.route) {
+                            composable(AppDestinations.PLAYER.route) {
                                 val playerUiState by playerViewModel.uiState.collectAsStateWithLifecycle()
                                 PlayerScreen(
                                     uiState = playerUiState,
@@ -113,10 +113,10 @@ class MainActivity : ComponentActivity() {
                                     onTogglePlayPause = playerViewModel::onTogglePlayPause,
                                 )
                             }
-                            composable(AppDestinations.THREE.route) {
+                            composable(AppDestinations.SETTINGS.route) {
                                 AppTabScreen(
-                                    titleRes = AppDestinations.THREE.label,
-                                    contentText = stringResource(AppDestinations.THREE.label),
+                                    titleRes = AppDestinations.SETTINGS.label,
+                                    contentText = stringResource(AppDestinations.SETTINGS.label),
                                 )
                             }
                         }
@@ -166,7 +166,7 @@ private fun MainActivity.persistReadPermission(uri: Uri) {
 private fun TabOnePreview() {
     SkeletonAndroidProjectTheme {
         AppTabScreen(
-            titleRes = R.string.one,
+            titleRes = R.string.library,
             contentText = "Preview Data",
         )
     }
@@ -178,7 +178,7 @@ enum class AppDestinations(
     @param:StringRes val contentDescription: Int,
     val route: String,
 ) {
-    ONE(R.string.one, R.drawable.water_loss_24, R.string.one, "one"),
-    TWO(R.string.two, R.drawable.water_medium_24, R.string.two, "two"),
-    THREE(R.string.three, R.drawable.water_full_24, R.string.three, "three"),
+    LIBRARY(R.string.library, R.drawable.ic_ibrary, R.string.library, "library"),
+    PLAYER(R.string.player, R.drawable.ic_play_arrow, R.string.player, "player"),
+    SETTINGS(R.string.settings, R.drawable.ic_settings, R.string.settings, "settings"),
 }
