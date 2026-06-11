@@ -241,7 +241,12 @@ class LibraryRepositoryImpl(
             coverUri = audiobook.coverUri,
             totalDurationMs = audiobook.totalDurationMs,
             chapters =
-                chapters.map { chapter ->
+                chapters
+                    .sortedWith(
+                        compareBy<com.spatiumapps.exo.audiobooks.core.database.entity.ChapterEntity> { it.startPositionMs }
+                            .thenBy { it.trackNumber ?: Int.MAX_VALUE }
+                            .thenBy { it.title },
+                    ).map { chapter ->
                     Chapter(
                         id = chapter.id,
                         title = chapter.title,

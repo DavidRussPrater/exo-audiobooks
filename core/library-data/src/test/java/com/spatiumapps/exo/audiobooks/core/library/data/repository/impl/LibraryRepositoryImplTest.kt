@@ -247,6 +247,55 @@ class LibraryRepositoryImplTest {
         }
 
     @Test
+    fun `observeAudiobookDetails orders chapters by embedded start position`() =
+        runBlocking {
+            val sourceUri = "content://library/book.m4b"
+            val book =
+                Audiobook(
+                    id = "book-1",
+                    title = "Book One",
+                    author = "Author",
+                    totalDurationMs = 30_000L,
+                    chapters =
+                        listOf(
+                            Chapter(
+                                id = "chapter-3",
+                                title = "Chapter 3",
+                                sourceUri = sourceUri,
+                                startPositionMs = 20_000L,
+                                durationMs = 10_000L,
+                                trackNumber = 3,
+                            ),
+                            Chapter(
+                                id = "chapter-1",
+                                title = "Chapter 1",
+                                sourceUri = sourceUri,
+                                startPositionMs = 0L,
+                                durationMs = 10_000L,
+                                trackNumber = 1,
+                            ),
+                            Chapter(
+                                id = "chapter-2",
+                                title = "Chapter 2",
+                                sourceUri = sourceUri,
+                                startPositionMs = 10_000L,
+                                durationMs = 10_000L,
+                                trackNumber = 2,
+                            ),
+                        ),
+                )
+            fakeScanner.nextResult = scanResult(books = listOf(book))
+            repository.scanAndPersist(listOf("content://root/a"))
+
+            val loaded = repository.observeAudiobookDetails("book-1").first()
+
+            assertEquals(
+                listOf("chapter-1", "chapter-2", "chapter-3"),
+                loaded?.chapters?.map { it.id },
+            )
+        }
+
+    @Test
     fun `saveProgress persists and can be read back for same book`() =
         runBlocking {
             seedBook("book-1", "Book One")
