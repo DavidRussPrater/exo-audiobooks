@@ -51,6 +51,7 @@ class Media3PlayerEngine
                     player: Player,
                     events: Player.Events,
                 ) {
+                    ensurePlaybackServiceStartedIfNeeded()
                     if (
                         events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED) ||
                         events.contains(Player.EVENT_IS_PLAYING_CHANGED) ||
@@ -169,6 +170,7 @@ class Media3PlayerEngine
                     }
                 }
                 player.prepare()
+                ensurePlaybackServiceStartedIfNeeded()
                 emitSnapshot(error = null)
                 syncPositionTicker()
             }
@@ -176,8 +178,8 @@ class Media3PlayerEngine
 
         override fun play() {
             runOnPlayerThread {
-                startPlaybackService()
                 player.playWhenReady = true
+                ensurePlaybackServiceStartedIfNeeded()
                 player.play()
                 emitSnapshot()
                 syncPositionTicker()
@@ -397,6 +399,18 @@ class Media3PlayerEngine
                     PLAYBACK_SERVICE_CLASS_NAME,
                 )
             appContext.stopService(serviceIntent)
+        }
+
+        private fun ensurePlaybackServiceStartedIfNeeded() {
+            val hasQueuedPlayback = player.mediaItemCount > 0
+            val isWorkingState =
+                player.playWhenReady ||
+                    player.isPlaying ||
+                    player.playbackState == Player.STATE_BUFFERING ||
+                    player.playbackState == Player.STATE_READY
+            if (hasQueuedPlayback && isWorkingState) {
+                startPlaybackService()
+            }
         }
 
         private fun syncPositionTicker() {
