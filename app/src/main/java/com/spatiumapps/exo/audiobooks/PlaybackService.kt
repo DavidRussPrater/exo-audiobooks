@@ -38,9 +38,11 @@ class PlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
 
     override fun onDestroy() {
+        player.pause()
+        player.stop()
+        player.clearMediaItems()
         mediaSession?.release()
         mediaSession = null
-        player.release()
         isRunning = false
         super.onDestroy()
     }
