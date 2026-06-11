@@ -21,6 +21,11 @@ interface PlayerEngine {
 
     fun seekBy(deltaMs: Long)
 
+    fun seekToChapter(
+        chapterId: String,
+        positionMs: Long = 0L,
+    )
+
     fun seekToPreviousChapter()
 
     fun seekToNextChapter()

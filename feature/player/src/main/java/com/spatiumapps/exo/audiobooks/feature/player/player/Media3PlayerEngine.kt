@@ -74,6 +74,7 @@ class Media3PlayerEngine
         private var loadedAudiobookTitle: String = ""
         private var loadedAudiobookAuthor: String? = null
         private var loadedCoverArtUri: String? = null
+        private var lastSyncedChapterId: String? = null
         private var playbackMode: PlaybackMode = PlaybackMode.Playlist
 
         init {
@@ -95,6 +96,7 @@ class Media3PlayerEngine
                 loadedAudiobookTitle = audiobookTitle
                 loadedAudiobookAuthor = audiobookAuthor
                 loadedCoverArtUri = coverArtUri
+                lastSyncedChapterId = null
                 playbackMode =
                     if (loadedChapters.map { it.sourceUri }.distinct().size == 1) {
                         PlaybackMode.SingleSource
@@ -170,7 +172,6 @@ class Media3PlayerEngine
                     }
                 }
                 player.prepare()
-                ensurePlaybackServiceStartedIfNeeded()
                 emitSnapshot(error = null)
                 syncPositionTicker()
             }
@@ -196,6 +197,7 @@ class Media3PlayerEngine
 
         override fun seekBy(deltaMs: Long) {
             runOnPlayerThread {
+                val shouldResumePlayback = player.isPlaying || player.playWhenReady
                 when (playbackMode) {
                     PlaybackMode.SingleSource -> {
                         val durationMs =
@@ -228,6 +230,43 @@ class Media3PlayerEngine
                         }
                     }
                 }
+                if (shouldResumePlayback && !player.isPlaying) {
+                    player.playWhenReady = true
+                    player.play()
+                }
+                emitSnapshot()
+                syncPositionTicker()
+            }
+        }
+
+        override fun seekToChapter(
+            chapterId: String,
+            positionMs: Long,
+        ) {
+            runOnPlayerThread {
+                val targetChapter = loadedChapters.firstOrNull { it.id == chapterId } ?: return@runOnPlayerThread
+                val shouldResumePlayback = player.isPlaying || player.playWhenReady
+
+                when (playbackMode) {
+                    PlaybackMode.SingleSource -> {
+                        val targetPositionMs =
+                            (targetChapter.startPositionMs + positionMs.coerceAtLeast(0L))
+                                .coerceAtLeast(0L)
+                        player.seekTo(0, targetPositionMs)
+                    }
+
+                    PlaybackMode.Playlist -> {
+                        val targetIndex = loadedChapters.indexOfFirst { it.id == chapterId }
+                        if (targetIndex >= 0) {
+                            player.seekTo(targetIndex, positionMs.coerceAtLeast(0L))
+                        }
+                    }
+                }
+
+                if (shouldResumePlayback && !player.isPlaying) {
+                    player.playWhenReady = true
+                    player.play()
+                }
                 emitSnapshot()
                 syncPositionTicker()
             }
@@ -235,6 +274,7 @@ class Media3PlayerEngine
 
         override fun seekToPreviousChapter() {
             runOnPlayerThread {
+                val shouldResumePlayback = player.isPlaying || player.playWhenReady
                 when (playbackMode) {
                     PlaybackMode.SingleSource -> {
                         val currentChapter = currentChapterForPosition(player.currentPosition)
@@ -270,6 +310,10 @@ class Media3PlayerEngine
                         }
                     }
                 }
+                if (shouldResumePlayback && !player.isPlaying) {
+                    player.playWhenReady = true
+                    player.play()
+                }
                 emitSnapshot()
                 syncPositionTicker()
             }
@@ -277,30 +321,17 @@ class Media3PlayerEngine
 
         override fun seekToNextChapter() {
             runOnPlayerThread {
-                when (playbackMode) {
-                    PlaybackMode.SingleSource -> {
-                        val currentChapter = currentChapterForPosition(player.currentPosition)
-                        val currentIndex = loadedChapters.indexOfFirst { it.id == currentChapter?.id }
-                        val next = loadedChapters.getOrNull(currentIndex + 1)
-                        if (next != null) {
-                            player.seekTo(0, next.startPositionMs)
-                        } else {
-                            player.pause()
-                        }
-                    }
+                val currentChapter = currentChapterForPosition(player.currentPosition)
+                val currentIndex = loadedChapters.indexOfFirst { it.id == currentChapter?.id }
+                val nextChapter = loadedChapters.getOrNull(currentIndex + 1)
 
-                    PlaybackMode.Playlist -> {
-                        if (player.hasNextMediaItem()) {
-                            player.seekToNextMediaItem()
-                        } else if (player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)) {
-                            player.seekToNext()
-                        } else {
-                            player.pause()
-                        }
-                    }
+                if (nextChapter != null) {
+                    seekToChapter(nextChapter.id)
+                } else {
+                    player.pause()
+                    emitSnapshot()
+                    syncPositionTicker()
                 }
-                emitSnapshot()
-                syncPositionTicker()
             }
         }
 
@@ -407,10 +438,9 @@ class Media3PlayerEngine
         private fun ensurePlaybackServiceStartedIfNeeded() {
             val hasQueuedPlayback = player.mediaItemCount > 0
             val isWorkingState =
-                player.playWhenReady ||
-                    player.isPlaying ||
-                    player.playbackState == Player.STATE_BUFFERING ||
-                    player.playbackState == Player.STATE_READY
+                player.isPlaying ||
+                    player.playWhenReady ||
+                    (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)
             if (hasQueuedPlayback && isWorkingState) {
                 startPlaybackService()
             }
@@ -456,7 +486,12 @@ class Media3PlayerEngine
 
         private fun syncCurrentMediaMetadata(currentChapter: Chapter?) {
             if (playbackMode != PlaybackMode.SingleSource) return
+            if (currentChapter?.id == lastSyncedChapterId) return
+            // Updating the lone MediaItem during active M4B playback can interrupt chapter seeks.
+            // Keep chapter skipping reliable first; we can revisit live notification chapter sync later.
+            if (player.isPlaying || player.playWhenReady) return
             val currentMediaItem = player.currentMediaItem ?: return
+            val currentMediaItemIndex = player.currentMediaItemIndex.coerceAtLeast(0)
             val updatedMetadata =
                 buildMediaMetadata(
                     audiobookTitle = loadedAudiobookTitle,
@@ -471,12 +506,14 @@ class Media3PlayerEngine
                 currentMetadata.albumTitle == updatedMetadata.albumTitle &&
                 currentMetadata.artworkUri == updatedMetadata.artworkUri
             ) {
+                lastSyncedChapterId = currentChapter?.id
                 return
             }
             player.replaceMediaItem(
-                player.currentMediaItemIndex.coerceAtLeast(0),
+                currentMediaItemIndex,
                 currentMediaItem.buildUpon().setMediaMetadata(updatedMetadata).build(),
             )
+            lastSyncedChapterId = currentChapter?.id
         }
     }
 

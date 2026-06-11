@@ -5,7 +5,10 @@ import androidx.lifecycle.viewModelScope
 import com.spatiumapps.exo.audiobooks.core.library.data.repository.LibraryRepository
 import com.spatiumapps.exo.audiobooks.core.model.Chapter
 import com.spatiumapps.exo.audiobooks.core.model.ListeningProgress
+import com.spatiumapps.exo.audiobooks.feature.player.player.PlaybackController
+import com.spatiumapps.exo.audiobooks.feature.player.player.PlaybackControllerState
 import com.spatiumapps.exo.audiobooks.feature.player.player.PlayerEngine
+import com.spatiumapps.exo.audiobooks.feature.player.player.shouldSeekToPreviousChapter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -29,6 +32,7 @@ class PlayerViewModel
     @Inject
     constructor(
         private val libraryRepository: LibraryRepository,
+        private val playbackController: PlaybackController,
         private val playerEngine: PlayerEngine,
     ) : ViewModel() {
         private var loadedAudiobookId: String? = null
@@ -147,18 +151,30 @@ class PlayerViewModel
 
             viewModelScope.launch {
                 var wasPlaying = false
-                playerEngine.snapshot.collect { snapshot ->
-                    val isNowPlaying = snapshot.isPlaying
+                combine(
+                    playbackController.state,
+                    playerEngine.snapshot,
+                ) { controllerState, engineSnapshot ->
+                    controllerState to engineSnapshot
+                }.collect { (controllerState, engineSnapshot) ->
+                    if (!controllerState.isConnected && controllerState.error == null) {
+                        return@collect
+                    }
+                    val currentChapter =
+                        loadedChapters.firstOrNull { it.id == engineSnapshot.currentChapterId }
+                    val isNowPlaying = controllerState.isPlaying
                     _uiState.update {
                         it.copy(
-                            currentChapterId = snapshot.currentChapterId ?: it.currentChapterId,
-                            positionMs = snapshot.positionMs,
+                            currentChapterId = engineSnapshot.currentChapterId ?: it.currentChapterId,
+                            chapterTitle = currentChapter?.title ?: it.chapterTitle,
+                            positionMs = engineSnapshot.positionMs,
                             durationMs =
-                                snapshot.durationMs.takeIf { value -> value > 0L }
+                                engineSnapshot.durationMs.takeIf { value -> value > 0L }
                                     ?: it.durationMs,
                             isPlaying = isNowPlaying,
-                            isLoading = if (snapshot.error != null) false else it.isLoading,
-                            error = snapshot.error,
+                            playbackSpeed = controllerState.playbackSpeed,
+                            isLoading = if (controllerState.error != null) false else it.isLoading,
+                            error = controllerState.error,
                         )
                     }
                     if (wasPlaying && !isNowPlaying) {
@@ -189,18 +205,40 @@ class PlayerViewModel
         }
 
         fun onPreviousChapter() {
-            playerEngine.seekToPreviousChapter()
+            val currentIndex = loadedChapters.indexOfFirst { it.id == _uiState.value.currentChapterId }
+            if (currentIndex < 0) return
+
+            val shouldGoToPreviousChapter =
+                shouldSeekToPreviousChapter(
+                    positionWithinChapterMs = _uiState.value.positionMs,
+                    thresholdMs = PREVIOUS_CHAPTER_THRESHOLD_MS,
+                )
+            val targetChapter =
+                if (shouldGoToPreviousChapter) {
+                    loadedChapters.getOrNull(currentIndex - 1)
+                } else {
+                    loadedChapters.getOrNull(currentIndex)
+                } ?: loadedChapters.getOrNull(currentIndex)
+
+            targetChapter?.let { chapter ->
+                playerEngine.seekToChapter(chapter.id)
+            }
         }
 
         fun onNextChapter() {
-            playerEngine.seekToNextChapter()
+            val currentIndex = loadedChapters.indexOfFirst { it.id == _uiState.value.currentChapterId }
+            if (currentIndex < 0) return
+
+            loadedChapters.getOrNull(currentIndex + 1)?.let { nextChapter ->
+                playerEngine.seekToChapter(nextChapter.id)
+            }
         }
 
         fun onTogglePlayPause() {
             if (_uiState.value.isPlaying) {
-                playerEngine.pause()
+                playbackController.pause()
             } else {
-                playerEngine.play()
+                playbackController.play()
             }
         }
 
@@ -246,3 +284,4 @@ internal fun resolveChapterForPosition(
 
 private const val SEEK_FORWARD_MS = 30_000L
 private const val PROGRESS_SAVE_INTERVAL_MS = 5_000L
+private const val PREVIOUS_CHAPTER_THRESHOLD_MS = 5_000L
