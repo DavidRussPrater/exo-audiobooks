@@ -7,6 +7,9 @@ interface PlayerEngine {
     val snapshot: StateFlow<PlayerSnapshot>
 
     fun load(
+        audiobookTitle: String,
+        audiobookAuthor: String?,
+        coverArtUri: String?,
         chapters: List<Chapter>,
         startChapterId: String?,
         startPositionMs: Long,

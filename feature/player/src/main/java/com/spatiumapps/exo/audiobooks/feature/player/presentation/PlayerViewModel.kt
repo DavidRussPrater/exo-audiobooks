@@ -115,6 +115,9 @@ class PlayerViewModel
                             ).coerceAtLeast(0L)
                         if (shouldReloadPlayer) {
                             playerEngine.load(
+                                audiobookTitle = book.title,
+                                audiobookAuthor = book.author,
+                                coverArtUri = book.coverUri,
                                 chapters = book.chapters,
                                 startChapterId = resumeChapter?.id,
                                 startPositionMs = restoredChapterPositionMs,

@@ -1,11 +1,14 @@
 package com.spatiumapps.exo.audiobooks.feature.player.player
 
 import android.content.Context
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -21,12 +24,9 @@ import javax.inject.Singleton
 class Media3PlayerEngine
     @Inject
     constructor(
-        @ApplicationContext context: Context,
+        @param:ApplicationContext private val appContext: Context,
+        private val player: ExoPlayer,
     ) : PlayerEngine {
-        private val player =
-            ExoPlayer
-                .Builder(context)
-                .build()
         private val _snapshot = MutableStateFlow(PlayerSnapshot())
         override val snapshot: StateFlow<PlayerSnapshot> = _snapshot.asStateFlow()
         private val playerHandler = Handler(player.applicationLooper)
@@ -70,6 +70,9 @@ class Media3PlayerEngine
 
         private var loadedChapters: List<Chapter> = emptyList()
         private var loadedChapterIds: List<String> = emptyList()
+        private var loadedAudiobookTitle: String = ""
+        private var loadedAudiobookAuthor: String? = null
+        private var loadedCoverArtUri: String? = null
         private var playbackMode: PlaybackMode = PlaybackMode.Playlist
 
         init {
@@ -77,6 +80,9 @@ class Media3PlayerEngine
         }
 
         override fun load(
+            audiobookTitle: String,
+            audiobookAuthor: String?,
+            coverArtUri: String?,
             chapters: List<Chapter>,
             startChapterId: String?,
             startPositionMs: Long,
@@ -85,6 +91,9 @@ class Media3PlayerEngine
                 if (chapters.isEmpty()) return@runOnPlayerThread
 
                 loadedChapters = chapters.sortedBy { it.startPositionMs }
+                loadedAudiobookTitle = audiobookTitle
+                loadedAudiobookAuthor = audiobookAuthor
+                loadedCoverArtUri = coverArtUri
                 playbackMode =
                     if (loadedChapters.map { it.sourceUri }.distinct().size == 1) {
                         PlaybackMode.SingleSource
@@ -106,6 +115,18 @@ class Media3PlayerEngine
                                     .Builder()
                                     .setMediaId(loadedChapters.first().sourceUri)
                                     .setUri(sourceUri)
+                                    .setMediaMetadata(
+                                        buildMediaMetadata(
+                                            audiobookTitle = audiobookTitle,
+                                            audiobookAuthor = audiobookAuthor,
+                                            coverArtUri = coverArtUri,
+                                            chapterTitle = startChapterId
+                                                ?.let { chapterId ->
+                                                    loadedChapters.firstOrNull { it.id == chapterId }?.title
+                                                }
+                                                ?: loadedChapters.firstOrNull()?.title,
+                                        ),
+                                    )
                                     .build(),
                                 true,
                             )
@@ -128,6 +149,14 @@ class Media3PlayerEngine
                                         .Builder()
                                         .setMediaId(chapter.id)
                                         .setUri(chapter.sourceUri.toUri())
+                                        .setMediaMetadata(
+                                            buildMediaMetadata(
+                                                audiobookTitle = audiobookTitle,
+                                                audiobookAuthor = audiobookAuthor,
+                                                coverArtUri = coverArtUri,
+                                                chapterTitle = chapter.title,
+                                            ),
+                                        )
                                         .build()
                                 }
                             player.setMediaItems(mediaItems, true)
@@ -147,6 +176,7 @@ class Media3PlayerEngine
 
         override fun play() {
             runOnPlayerThread {
+                startPlaybackService()
                 player.playWhenReady = true
                 player.play()
                 emitSnapshot()
@@ -275,6 +305,7 @@ class Media3PlayerEngine
         override fun release() {
             runOnPlayerThread {
                 isReleased = true
+                stopPlaybackService()
                 playerHandler.removeCallbacks(positionTicker)
                 isPositionTickerRunning = false
                 player.removeListener(playerListener)
@@ -294,6 +325,7 @@ class Media3PlayerEngine
                             ?: currentChapterForPosition(player.currentPosition)
                     }
                 }
+            syncCurrentMediaMetadata(currentChapter)
             val durationMs =
                 when (playbackMode) {
                     PlaybackMode.SingleSource -> {
@@ -346,6 +378,27 @@ class Media3PlayerEngine
             }
         }
 
+        private fun startPlaybackService() {
+            val serviceIntent =
+                Intent().setClassName(
+                    appContext.packageName,
+                    PLAYBACK_SERVICE_CLASS_NAME,
+                )
+            ContextCompat.startForegroundService(
+                appContext,
+                serviceIntent,
+            )
+        }
+
+        private fun stopPlaybackService() {
+            val serviceIntent =
+                Intent().setClassName(
+                    appContext.packageName,
+                    PLAYBACK_SERVICE_CLASS_NAME,
+                )
+            appContext.stopService(serviceIntent)
+        }
+
         private fun syncPositionTicker() {
             if (isReleased) return
             if (player.isPlaying) {
@@ -376,6 +429,31 @@ class Media3PlayerEngine
                 }
             }
         }
+
+        private fun syncCurrentMediaMetadata(currentChapter: Chapter?) {
+            if (playbackMode != PlaybackMode.SingleSource) return
+            val currentMediaItem = player.currentMediaItem ?: return
+            val updatedMetadata =
+                buildMediaMetadata(
+                    audiobookTitle = loadedAudiobookTitle,
+                    audiobookAuthor = loadedAudiobookAuthor,
+                    coverArtUri = loadedCoverArtUri,
+                    chapterTitle = currentChapter?.title,
+                )
+            val currentMetadata = currentMediaItem.mediaMetadata
+            if (
+                currentMetadata.title == updatedMetadata.title &&
+                currentMetadata.artist == updatedMetadata.artist &&
+                currentMetadata.albumTitle == updatedMetadata.albumTitle &&
+                currentMetadata.artworkUri == updatedMetadata.artworkUri
+            ) {
+                return
+            }
+            player.replaceMediaItem(
+                player.currentMediaItemIndex.coerceAtLeast(0),
+                currentMediaItem.buildUpon().setMediaMetadata(updatedMetadata).build(),
+            )
+        }
     }
 
 private enum class PlaybackMode {
@@ -401,4 +479,19 @@ internal fun computeSingleSourceSeekPosition(
     }
 }
 
+private fun buildMediaMetadata(
+    audiobookTitle: String,
+    audiobookAuthor: String?,
+    coverArtUri: String?,
+    chapterTitle: String?,
+): MediaMetadata =
+    MediaMetadata
+        .Builder()
+        .setTitle(chapterTitle ?: audiobookTitle)
+        .setArtist(audiobookAuthor)
+        .setAlbumTitle(audiobookTitle)
+        .setArtworkUri(coverArtUri?.toUri())
+        .build()
+
 private const val PREVIOUS_CHAPTER_THRESHOLD_MS = 5_000L
+private const val PLAYBACK_SERVICE_CLASS_NAME = "com.spatiumapps.exo.audiobooks.PlaybackService"
