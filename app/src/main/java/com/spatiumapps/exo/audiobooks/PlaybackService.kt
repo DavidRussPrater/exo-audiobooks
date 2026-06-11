@@ -19,6 +19,7 @@ class PlaybackService : MediaSessionService() {
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
         val notificationProvider =
             DefaultMediaNotificationProvider
                 .Builder(this)
@@ -39,10 +40,16 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         mediaSession?.release()
         mediaSession = null
+        player.release()
+        isRunning = false
         super.onDestroy()
     }
 
     companion object {
         private const val NOTIFICATION_CHANNEL_ID = "playback"
+
+        @Volatile
+        var isRunning: Boolean = false
+            private set
     }
 }

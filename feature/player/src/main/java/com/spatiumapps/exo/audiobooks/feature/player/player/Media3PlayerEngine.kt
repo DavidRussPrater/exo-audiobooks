@@ -307,11 +307,14 @@ class Media3PlayerEngine
         override fun release() {
             runOnPlayerThread {
                 isReleased = true
-                stopPlaybackService()
+                player.removeListener(playerListener)
                 playerHandler.removeCallbacks(positionTicker)
                 isPositionTickerRunning = false
-                player.removeListener(playerListener)
-                player.release()
+                if (isPlaybackServiceRunning()) {
+                    stopPlaybackService()
+                } else {
+                    player.release()
+                }
             }
         }
 
@@ -412,6 +415,13 @@ class Media3PlayerEngine
                 startPlaybackService()
             }
         }
+
+        private fun isPlaybackServiceRunning(): Boolean =
+            runCatching {
+                val serviceClass = Class.forName(PLAYBACK_SERVICE_CLASS_NAME)
+                val runningField = serviceClass.getDeclaredField("isRunning")
+                runningField.getBoolean(null)
+            }.getOrDefault(false)
 
         private fun syncPositionTicker() {
             if (isReleased) return
