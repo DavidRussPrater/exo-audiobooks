@@ -110,6 +110,30 @@ class AndroidLibraryScannerUtilsTest {
     }
 
     @Test
+    fun hasUsefulChapterOffsets_returnsFalse_whenAllEmbeddedOffsetsAreZero() {
+        val cues =
+            listOf(
+                EmbeddedChapterCue("Chapter 1", startPositionMs = 0L, durationMs = 1_000L, trackNumber = 1),
+                EmbeddedChapterCue("Chapter 2", startPositionMs = 0L, durationMs = 1_000L, trackNumber = 2),
+                EmbeddedChapterCue("Chapter 3", startPositionMs = 0L, durationMs = 1_000L, trackNumber = 3),
+            )
+
+        assertEquals(false, cues.hasUsefulChapterOffsets())
+    }
+
+    @Test
+    fun hasUsefulChapterOffsets_returnsTrue_whenEmbeddedOffsetsAdvance() {
+        val cues =
+            listOf(
+                EmbeddedChapterCue("Chapter 1", startPositionMs = 0L, durationMs = 4_000L, trackNumber = 1),
+                EmbeddedChapterCue("Chapter 2", startPositionMs = 4_000L, durationMs = 5_000L, trackNumber = 2),
+                EmbeddedChapterCue("Chapter 3", startPositionMs = 9_000L, durationMs = 6_000L, trackNumber = 3),
+            )
+
+        assertTrue(cues.hasUsefulChapterOffsets())
+    }
+
+    @Test
     fun decodeChapterListAtom_parsesChapterListTitlesAndOffsets() {
         val payload =
             byteArrayOf(

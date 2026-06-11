@@ -246,17 +246,17 @@ class AndroidLibraryScanner(
         fileDurationMs: Long,
     ): List<EmbeddedChapterCue> {
         val timelineCues = extractEmbeddedChapterCuesFromTimeline(fileUri)
-        if (timelineCues.isNotEmpty()) {
+        if (timelineCues.hasUsefulChapterOffsets()) {
             return completeChapterDurations(timelineCues, fileDurationMs)
         }
 
         val textTrackCues = extractEmbeddedChapterCuesFromTextTrack(fileUri)
-        if (textTrackCues.isNotEmpty()) {
+        if (textTrackCues.hasUsefulChapterOffsets()) {
             return completeChapterDurations(textTrackCues, fileDurationMs)
         }
 
         val chapterListCues = extractEmbeddedChapterCuesFromChapterList(fileUri, fileDurationMs)
-        if (chapterListCues.isNotEmpty()) {
+        if (chapterListCues.hasUsefulChapterOffsets()) {
             return completeChapterDurations(chapterListCues, fileDurationMs)
         }
 
@@ -430,6 +430,15 @@ internal fun completeChapterDurations(
     }
 
     return sorted
+}
+
+internal fun List<EmbeddedChapterCue>.hasUsefulChapterOffsets(): Boolean {
+    if (isEmpty()) return false
+    if (size == 1) return first().startPositionMs >= 0L
+
+    val sortedOffsets = map { it.startPositionMs }.sorted()
+    val hasIncreasingOffsets = sortedOffsets.zipWithNext().any { (current, next) -> next > current }
+    return hasIncreasingOffsets && sortedOffsets.any { offset -> offset > 0L }
 }
 
 internal fun isChapterTrack(trackFormat: MediaFormat): Boolean {
