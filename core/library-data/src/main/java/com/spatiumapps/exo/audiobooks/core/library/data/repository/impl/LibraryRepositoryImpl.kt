@@ -241,22 +241,64 @@ class LibraryRepositoryImpl(
             coverUri = audiobook.coverUri,
             totalDurationMs = audiobook.totalDurationMs,
             chapters =
-                chapters
-                    .sortedWith(
-                        compareBy<com.spatiumapps.exo.audiobooks.core.database.entity.ChapterEntity> { it.startPositionMs }
-                            .thenBy { it.trackNumber ?: Int.MAX_VALUE }
-                            .thenBy { it.title },
-                    ).map { chapter ->
-                    Chapter(
-                        id = chapter.id,
-                        title = chapter.title,
-                        sourceUri = chapter.sourceUri,
-                        startPositionMs = chapter.startPositionMs,
-                        durationMs = chapter.durationMs,
-                        trackNumber = chapter.trackNumber,
-                    )
-                },
+                sortChaptersForPlaybackLocal(
+                    chapters.map { chapter ->
+                        Chapter(
+                            id = chapter.id,
+                            title = chapter.title,
+                            sourceUri = chapter.sourceUri,
+                            startPositionMs = chapter.startPositionMs,
+                            durationMs = chapter.durationMs,
+                            trackNumber = chapter.trackNumber,
+                        )
+                    },
+                ),
         )
 }
 
+private fun sortChaptersForPlaybackLocal(chapters: List<Chapter>): List<Chapter> {
+    val hasRealOffsets = chapters.any { it.startPositionMs > 0L }
+
+    return if (hasRealOffsets) {
+        chapters.sortedWith(
+            compareBy<Chapter> { it.startPositionMs }
+                .thenBy { chapterDiscTrackSortKeyFromText(it) ?: Int.MAX_VALUE }
+                .thenBy { it.trackNumber ?: extractLeadingNumberFromTitleLocal(it.title) ?: Int.MAX_VALUE }
+                .thenBy { it.title },
+        )
+    } else {
+        chapters.sortedWith(
+            compareBy<Chapter> { chapterDiscTrackSortKeyFromText(it) ?: Int.MAX_VALUE }
+                .thenBy { it.trackNumber ?: extractLeadingNumberFromTitleLocal(it.title) ?: Int.MAX_VALUE }
+                .thenBy { it.title },
+        )
+    }
+}
+
+private fun chapterDiscTrackSortKeyFromText(chapter: Chapter): Int? {
+    val titleMatch = DISC_TRACK_REGEX.find(chapter.title)
+    if (titleMatch != null) {
+        return discTrackKey(titleMatch)
+    }
+
+    val sourceMatch = DISC_TRACK_REGEX.find(chapter.sourceUri)
+    if (sourceMatch != null) {
+        return discTrackKey(sourceMatch)
+    }
+
+    return null
+}
+
+private fun discTrackKey(match: MatchResult): Int? {
+    val disc = match.groupValues.getOrNull(1)?.toIntOrNull() ?: return null
+    val track = match.groupValues.getOrNull(2)?.toIntOrNull() ?: return null
+    return (disc * 1_000) + track
+}
+
+private fun extractLeadingNumberFromTitleLocal(text: String): Int? {
+    val digits = text.trimStart().takeWhile { it.isDigit() }
+    return digits.toIntOrNull()
+}
+
 private const val SOURCE_SCAN = "SCAN"
+private val DISC_TRACK_REGEX = Regex("""[dD](\d+)[^\d]?[tT](\d+)""")

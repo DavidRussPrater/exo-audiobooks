@@ -4,6 +4,7 @@ import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import com.spatiumapps.exo.audiobooks.core.model.Chapter
 
 class AndroidLibraryScannerUtilsTest {
     @Test
@@ -19,6 +20,21 @@ class AndroidLibraryScannerUtilsTest {
         assertEquals(42, extractLeadingNumberFromTitle("   42 Finale"))
         assertNull(extractLeadingNumberFromTitle("Chapter 12"))
         assertNull(extractLeadingNumberFromTitle("No Number"))
+    }
+
+    @Test
+    fun chapterDiscTrackSortKey_parses_disc_track_from_title() {
+        val chapter =
+            Chapter(
+                id = "id",
+                title = "D8T12",
+                sourceUri = "content://library/D8T12.mp3",
+                startPositionMs = 0L,
+                durationMs = 1_000L,
+                trackNumber = null,
+            )
+
+        assertEquals(8_012, chapterDiscTrackSortKey(chapter))
     }
 
     @Test

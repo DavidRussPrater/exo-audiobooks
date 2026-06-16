@@ -134,11 +134,7 @@ class AndroidLibraryScanner(
             val books =
                 booksByKey.values
                     .map { book ->
-                        val sortedChapters =
-                            book.chapters.sortedWith(
-                                compareBy<Chapter> { it.trackNumber ?: extractLeadingNumberFromTitle(it.title) ?: Int.MAX_VALUE }
-                                    .thenBy { it.title },
-                            )
+                        val sortedChapters = sortChaptersForPlayback(book.chapters)
                         Audiobook(
                             id = book.id,
                             title = book.title,
@@ -158,7 +154,26 @@ class AndroidLibraryScanner(
             )
         }
 
-    private fun parseChapter(
+fun sortChaptersForPlayback(chapters: List<Chapter>): List<Chapter> {
+    val hasRealOffsets = chapters.any { it.startPositionMs > 0L }
+
+    return if (hasRealOffsets) {
+        chapters.sortedWith(
+            compareBy<Chapter> { it.startPositionMs }
+                .thenBy { chapterDiscTrackSortKey(it) ?: Int.MAX_VALUE }
+                .thenBy { it.trackNumber ?: extractLeadingNumberFromTitle(it.title) ?: Int.MAX_VALUE }
+                .thenBy { it.title },
+        )
+    } else {
+        chapters.sortedWith(
+            compareBy<Chapter> { chapterDiscTrackSortKey(it) ?: Int.MAX_VALUE }
+                .thenBy { it.trackNumber ?: extractLeadingNumberFromTitle(it.title) ?: Int.MAX_VALUE }
+                .thenBy { it.title },
+        )
+    }
+}
+
+private fun parseChapter(
         file: DocumentFile,
         extension: String,
         retriever: MediaMetadataRetriever,
@@ -739,6 +754,26 @@ private fun skipFully(
     }
 }
 
+internal fun chapterDiscTrackSortKey(chapter: Chapter): Int? {
+    val titleMatch = DISC_TRACK_REGEX.find(chapter.title)
+    if (titleMatch != null) {
+        return discTrackKey(titleMatch)
+    }
+
+    val sourceMatch = DISC_TRACK_REGEX.find(chapter.sourceUri)
+    if (sourceMatch != null) {
+        return discTrackKey(sourceMatch)
+    }
+
+    return null
+}
+
+private fun discTrackKey(match: MatchResult): Int? {
+    val disc = match.groupValues.getOrNull(1)?.toIntOrNull() ?: return null
+    val track = match.groupValues.getOrNull(2)?.toIntOrNull() ?: return null
+    return (disc * 1_000) + track
+}
+
 internal fun extractLeadingNumberFromTitle(text: String): Int? {
     val digits = text.trimStart().takeWhile { it.isDigit() }
     return digits.toIntOrNull()
@@ -848,6 +883,7 @@ internal data class EmbeddedChapterCue(
 private const val CHAPTER_TRACK_BUFFER_BYTES = 8 * 1024
 private const val MP4_ATOM_HEADER_BYTES = 8L
 private val MP4_CONTAINER_ATOMS = setOf("moov", "udta", "trak", "mdia", "minf", "stbl", "meta")
+private val DISC_TRACK_REGEX = Regex("""[dD](\d+)[^\d]?[tT](\d+)""")
 
 private data class RawChapterRecord(
     val rawTimestamp: Long,
