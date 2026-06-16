@@ -2,6 +2,7 @@ package com.spatiumapps.exo.audiobooks.feature.player.player
 
 import com.spatiumapps.exo.audiobooks.core.model.Chapter
 import com.spatiumapps.exo.audiobooks.feature.player.presentation.resolveChapterForPosition
+import com.spatiumapps.exo.audiobooks.feature.player.presentation.resolveResumeChapter
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -79,6 +80,39 @@ class PlayerChapterMathTest {
 
         assertEquals("chapter-3", chapter?.id)
         assertEquals(22_000L, chapter?.startPositionMs)
+    }
+
+    @Test
+    fun `resolveChapterForPosition returns first chapter when all files have zero offsets`() {
+        val chapters =
+            listOf(
+                chapter(id = "chapter-1", startPositionMs = 0L, durationMs = 10_000L),
+                chapter(id = "chapter-2", startPositionMs = 0L, durationMs = 12_000L),
+                chapter(id = "chapter-3", startPositionMs = 0L, durationMs = 8_000L),
+            )
+
+        val chapter = resolveChapterForPosition(chapters = chapters, absolutePositionMs = 0L)
+
+        assertEquals("chapter-1", chapter?.id)
+    }
+
+    @Test
+    fun `resolveResumeChapter prefers saved chapter id for multi file books`() {
+        val chapters =
+            listOf(
+                chapter(id = "chapter-1", startPositionMs = 0L, durationMs = 10_000L),
+                chapter(id = "chapter-2", startPositionMs = 0L, durationMs = 12_000L),
+                chapter(id = "chapter-3", startPositionMs = 0L, durationMs = 8_000L),
+            )
+
+        val chapter =
+            resolveResumeChapter(
+                chapters = chapters,
+                progressChapterId = "chapter-2",
+                absolutePositionMs = 5_000L,
+            )
+
+        assertEquals("chapter-2", chapter?.id)
     }
 
     private fun chapter(

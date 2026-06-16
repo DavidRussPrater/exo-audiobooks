@@ -101,15 +101,11 @@ class PlayerViewModel
                                 progress?.positionMs ?: 0L
                             }
                         val resumeChapter =
-                            progress
-                                ?.chapterId
-                                ?.takeIf { !shouldReloadPlayer }
-                                ?.let { chapterId -> book.chapters.firstOrNull { it.id == chapterId } }
-                                ?: resolveChapterForPosition(
-                                    chapters = book.chapters,
-                                    absolutePositionMs = resumeAbsolutePositionMs,
-                                )
-                                ?: book.chapters.firstOrNull()
+                            resolveResumeChapter(
+                                chapters = book.chapters,
+                                progressChapterId = progress?.chapterId,
+                                absolutePositionMs = resumeAbsolutePositionMs,
+                            )
                         val restoredChapterPositionMs =
                             (
                                 resumeAbsolutePositionMs - (
@@ -276,10 +272,29 @@ class PlayerViewModel
 internal fun resolveChapterForPosition(
     chapters: List<Chapter>,
     absolutePositionMs: Long,
+): Chapter? {
+    val sortedChapters = chapters.sortedBy { it.startPositionMs }
+    val distinctOffsets = sortedChapters.map { it.startPositionMs }.distinct()
+
+    if (distinctOffsets.size <= 1) {
+        return sortedChapters.firstOrNull()
+    }
+
+    return sortedChapters.lastOrNull { chapter -> absolutePositionMs >= chapter.startPositionMs }
+        ?: sortedChapters.firstOrNull()
+}
+
+internal fun resolveResumeChapter(
+    chapters: List<Chapter>,
+    progressChapterId: String?,
+    absolutePositionMs: Long,
 ): Chapter? =
-    chapters
-        .sortedBy { it.startPositionMs }
-        .lastOrNull { chapter -> absolutePositionMs >= chapter.startPositionMs }
+    progressChapterId
+        ?.let { chapterId -> chapters.firstOrNull { it.id == chapterId } }
+        ?: resolveChapterForPosition(
+            chapters = chapters,
+            absolutePositionMs = absolutePositionMs,
+        )
         ?: chapters.firstOrNull()
 
 private const val SEEK_FORWARD_MS = 30_000L
