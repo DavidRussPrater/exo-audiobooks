@@ -25,6 +25,7 @@ dependencyResolutionManagement {
 rootProject.name = "exo-audiobooks"
 include(":app")
 include(":core:model")
+include(":core:preferences")
 include(":core:storage")
 include(":core:database")
 include(":core:library-data")
