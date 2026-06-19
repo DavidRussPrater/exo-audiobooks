@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun PlayerScreen(
     uiState: PlayerUiState,
+    onSetBookPlaybackSpeed: (Float) -> Unit,
+    onClearBookPlaybackSpeedOverride: () -> Unit,
     onPreviousChapter: () -> Unit,
     onNextChapter: () -> Unit,
     onSeekBackward: () -> Unit,
@@ -89,6 +91,16 @@ fun PlayerScreen(
                         Text("Position: ${uiState.positionMs} ms")
                         Text("Duration: ${uiState.durationMs} ms")
                         Text("State: ${if (uiState.isPlaying) "Playing" else "Paused"}")
+                        Text("Speed: ${uiState.playbackSpeed}x")
+                        Text(
+                            if (uiState.isPlaybackSpeedOverriddenForBook) {
+                                "Using book speed override"
+                            } else {
+                                "Using global speed ${uiState.globalPlaybackSpeed}x"
+                            },
+                        )
+                        Text("Back skip: ${uiState.seekBackIncrementMs / 1000}s")
+                        Text("Forward skip: ${uiState.seekForwardIncrementMs / 1000}s")
 
                         Button(onClick = onPreviousChapter) {
                             Text("Prev Chapter")
@@ -104,6 +116,20 @@ fun PlayerScreen(
                         }
                         Button(onClick = onTogglePlayPause) {
                             Text(if (uiState.isPlaying) "Pause" else "Play")
+                        }
+                        Button(onClick = { onSetBookPlaybackSpeed(1f) }) {
+                            Text("Book speed 1.0x")
+                        }
+                        Button(onClick = { onSetBookPlaybackSpeed(1.25f) }) {
+                            Text("Book speed 1.25x")
+                        }
+                        Button(onClick = { onSetBookPlaybackSpeed(1.5f) }) {
+                            Text("Book speed 1.5x")
+                        }
+                        if (uiState.isPlaybackSpeedOverriddenForBook) {
+                            Button(onClick = onClearBookPlaybackSpeedOverride) {
+                                Text("Use Global Speed")
+                            }
                         }
                     }
                 }

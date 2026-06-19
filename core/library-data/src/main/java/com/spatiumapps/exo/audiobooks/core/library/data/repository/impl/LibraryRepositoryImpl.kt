@@ -3,10 +3,12 @@ package com.spatiumapps.exo.audiobooks.core.library.data.repository.impl
 import androidx.room.withTransaction
 import com.spatiumapps.exo.audiobooks.core.database.ExoAudiobooksDatabase
 import com.spatiumapps.exo.audiobooks.core.database.dao.AudiobookDao
+import com.spatiumapps.exo.audiobooks.core.database.dao.AudiobookPlaybackPreferencesDao
 import com.spatiumapps.exo.audiobooks.core.database.dao.ChapterDao
 import com.spatiumapps.exo.audiobooks.core.database.dao.LibraryRootDao
 import com.spatiumapps.exo.audiobooks.core.database.dao.PlaybackProgressDao
 import com.spatiumapps.exo.audiobooks.core.database.entity.AudiobookEntity
+import com.spatiumapps.exo.audiobooks.core.database.entity.AudiobookPlaybackPreferencesEntity
 import com.spatiumapps.exo.audiobooks.core.database.entity.ChapterEntity
 import com.spatiumapps.exo.audiobooks.core.database.entity.LibraryRootEntity
 import com.spatiumapps.exo.audiobooks.core.database.entity.PlaybackProgressEntity
@@ -14,6 +16,7 @@ import com.spatiumapps.exo.audiobooks.core.database.model.PopulatedAudiobook
 import com.spatiumapps.exo.audiobooks.core.library.data.model.LibraryItem
 import com.spatiumapps.exo.audiobooks.core.library.data.repository.LibraryRepository
 import com.spatiumapps.exo.audiobooks.core.model.Audiobook
+import com.spatiumapps.exo.audiobooks.core.model.AudiobookPlaybackPreferences
 import com.spatiumapps.exo.audiobooks.core.model.Chapter
 import com.spatiumapps.exo.audiobooks.core.model.ListeningProgress
 import com.spatiumapps.exo.audiobooks.core.storage.LibraryScanner
@@ -26,6 +29,7 @@ import kotlinx.coroutines.flow.map
 class LibraryRepositoryImpl(
     private val database: ExoAudiobooksDatabase,
     private val audiobookDao: AudiobookDao,
+    private val audiobookPlaybackPreferencesDao: AudiobookPlaybackPreferencesDao,
     private val chapterDao: ChapterDao,
     private val playbackProgressDao: PlaybackProgressDao,
     private val libraryRootDao: LibraryRootDao,
@@ -92,6 +96,11 @@ class LibraryRepositoryImpl(
             populated?.toDomain()
         }
 
+    override fun observeAudiobookPlaybackPreferences(audiobookId: String): Flow<AudiobookPlaybackPreferences?> =
+        audiobookPlaybackPreferencesDao.observeByAudiobook(audiobookId).map { entity ->
+            entity?.toDomain()
+        }
+
     override fun observeProgress(audiobookId: String): Flow<ListeningProgress?> =
         playbackProgressDao.observeByAudiobook(audiobookId).map { entity ->
             entity?.let {
@@ -130,6 +139,23 @@ class LibraryRepositoryImpl(
                 updatedAtEpochMs = entity.updatedAtEpochMs,
             )
         }
+
+    override suspend fun saveAudiobookPlaybackPreferences(preferences: AudiobookPlaybackPreferences) {
+        audiobookPlaybackPreferencesDao.upsert(
+            AudiobookPlaybackPreferencesEntity(
+                audiobookId = preferences.audiobookId,
+                playbackSpeed = preferences.playbackSpeed,
+                seekBackIncrementMs = preferences.seekBackIncrementMs,
+                seekForwardIncrementMs = preferences.seekForwardIncrementMs,
+                previousChapterThresholdMs = preferences.previousChapterThresholdMs,
+                updatedAtEpochMs = System.currentTimeMillis(),
+            ),
+        )
+    }
+
+    override suspend fun clearAudiobookPlaybackPreferences(audiobookId: String) {
+        audiobookPlaybackPreferencesDao.deleteByAudiobook(audiobookId)
+    }
 
     override suspend fun saveLibraryRoot(
         rootUri: String,
@@ -299,6 +325,15 @@ private fun extractLeadingNumberFromTitleLocal(text: String): Int? {
     val digits = text.trimStart().takeWhile { it.isDigit() }
     return digits.toIntOrNull()
 }
+
+private fun AudiobookPlaybackPreferencesEntity.toDomain(): AudiobookPlaybackPreferences =
+    AudiobookPlaybackPreferences(
+        audiobookId = audiobookId,
+        playbackSpeed = playbackSpeed,
+        seekBackIncrementMs = seekBackIncrementMs,
+        seekForwardIncrementMs = seekForwardIncrementMs,
+        previousChapterThresholdMs = previousChapterThresholdMs,
+    )
 
 private const val SOURCE_SCAN = "SCAN"
 private val DISC_TRACK_REGEX = Regex("""[dD](\d+)[^\d]?[tT](\d+)""")

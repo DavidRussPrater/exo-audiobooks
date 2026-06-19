@@ -4,6 +4,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.spatiumapps.exo.audiobooks.core.database.ExoAudiobooksDatabase
 import com.spatiumapps.exo.audiobooks.core.model.Audiobook
+import com.spatiumapps.exo.audiobooks.core.model.AudiobookPlaybackPreferences
 import com.spatiumapps.exo.audiobooks.core.model.Chapter
 import com.spatiumapps.exo.audiobooks.core.model.ListeningProgress
 import com.spatiumapps.exo.audiobooks.core.storage.LibraryScanner
@@ -40,6 +41,7 @@ class LibraryRepositoryImplTest {
             LibraryRepositoryImpl(
                 database = database,
                 audiobookDao = database.audiobookDao(),
+                audiobookPlaybackPreferencesDao = database.audiobookPlaybackPreferencesDao(),
                 chapterDao = database.chapterDao(),
                 playbackProgressDao = database.playbackProgressDao(),
                 libraryRootDao = database.libraryRootDao(),
@@ -398,6 +400,28 @@ class LibraryRepositoryImplTest {
             assertEquals(11_000L, book1?.positionMs)
             assertEquals("book-2", book2?.audiobookId)
             assertEquals(22_000L, book2?.positionMs)
+        }
+
+    @Test
+    fun `save and clear audiobook playback preferences persists override by book`() =
+        runBlocking {
+            seedBook("book-1", "Book One")
+
+            repository.saveAudiobookPlaybackPreferences(
+                AudiobookPlaybackPreferences(
+                    audiobookId = "book-1",
+                    playbackSpeed = 1.5f,
+                ),
+            )
+
+            val saved = repository.observeAudiobookPlaybackPreferences("book-1").first()
+            assertEquals("book-1", saved?.audiobookId)
+            assertEquals(1.5f, saved?.playbackSpeed)
+
+            repository.clearAudiobookPlaybackPreferences("book-1")
+
+            val cleared = repository.observeAudiobookPlaybackPreferences("book-1").first()
+            assertEquals(null, cleared)
         }
 
     private fun scanResult(books: List<Audiobook>): ScanResult {

@@ -1,7 +1,10 @@
 package com.spatiumapps.exo.audiobooks.feature.player.player
 
 import com.spatiumapps.exo.audiobooks.core.model.Chapter
+import com.spatiumapps.exo.audiobooks.core.model.AudiobookPlaybackPreferences
+import com.spatiumapps.exo.audiobooks.core.preferences.model.UserPreferences
 import com.spatiumapps.exo.audiobooks.feature.player.presentation.resolveChapterForPosition
+import com.spatiumapps.exo.audiobooks.feature.player.presentation.resolveEffectivePlaybackPreferences
 import com.spatiumapps.exo.audiobooks.feature.player.presentation.resolvePreferredAudiobookId
 import com.spatiumapps.exo.audiobooks.feature.player.presentation.resolveResumeChapter
 import org.junit.Assert.assertEquals
@@ -138,6 +141,28 @@ class PlayerChapterMathTest {
             )
 
         assertEquals("saved-book", audiobookId)
+    }
+
+    @Test
+    fun `resolveEffectivePlaybackPreferences uses per book speed override`() {
+        val effectivePreferences =
+            resolveEffectivePlaybackPreferences(
+                globalPreferences =
+                    UserPreferences(
+                        playbackSpeed = 1.25f,
+                        seekBackIncrementMs = 10_000L,
+                        seekForwardIncrementMs = 30_000L,
+                        previousChapterThresholdMs = 5_000L,
+                    ),
+                audiobookPlaybackPreferences =
+                    AudiobookPlaybackPreferences(
+                        audiobookId = "book-1",
+                        playbackSpeed = 1.5f,
+                    ),
+            )
+
+        assertEquals(1.5f, effectivePreferences.playbackSpeed)
+        assertEquals(10_000L, effectivePreferences.seekBackIncrementMs)
     }
 
     private fun chapter(

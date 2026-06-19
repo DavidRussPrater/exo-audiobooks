@@ -12,6 +12,11 @@ data class PlayerUiState(
     val durationMs: Long = 0L,
     val isPlaying: Boolean = false,
     val playbackSpeed: Float = 1f,
+    val globalPlaybackSpeed: Float = 1f,
+    val seekBackIncrementMs: Long = 10_000L,
+    val seekForwardIncrementMs: Long = 30_000L,
+    val previousChapterThresholdMs: Long = 5_000L,
+    val isPlaybackSpeedOverriddenForBook: Boolean = false,
     val isLoading: Boolean = false,
     val error: String? = null,
 )

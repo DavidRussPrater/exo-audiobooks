@@ -2,6 +2,7 @@ package com.spatiumapps.exo.audiobooks.core.library.data.repository
 
 import com.spatiumapps.exo.audiobooks.core.library.data.model.LibraryItem
 import com.spatiumapps.exo.audiobooks.core.model.Audiobook
+import com.spatiumapps.exo.audiobooks.core.model.AudiobookPlaybackPreferences
 import com.spatiumapps.exo.audiobooks.core.model.ListeningProgress
 import com.spatiumapps.exo.audiobooks.core.storage.ScanResult
 import kotlinx.coroutines.flow.Flow
@@ -20,6 +21,8 @@ interface LibraryRepository {
 
     fun observeAudiobookDetails(audiobookId: String): Flow<Audiobook?>
 
+    fun observeAudiobookPlaybackPreferences(audiobookId: String): Flow<AudiobookPlaybackPreferences?>
+
     fun observeProgress(audiobookId: String): Flow<ListeningProgress?>
 
     suspend fun saveProgress(
@@ -29,6 +32,10 @@ interface LibraryRepository {
     )
 
     suspend fun getProgress(audiobookId: String): ListeningProgress?
+
+    suspend fun saveAudiobookPlaybackPreferences(preferences: AudiobookPlaybackPreferences)
+
+    suspend fun clearAudiobookPlaybackPreferences(audiobookId: String)
 
     suspend fun saveLibraryRoot(
         rootUri: String,

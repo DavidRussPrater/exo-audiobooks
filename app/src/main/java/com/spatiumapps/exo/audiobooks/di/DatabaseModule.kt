@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import com.spatiumapps.exo.audiobooks.core.database.ExoAudiobooksDatabase
 import com.spatiumapps.exo.audiobooks.core.database.dao.AudiobookDao
+import com.spatiumapps.exo.audiobooks.core.database.dao.AudiobookPlaybackPreferencesDao
 import com.spatiumapps.exo.audiobooks.core.database.dao.ChapterDao
 import com.spatiumapps.exo.audiobooks.core.database.dao.LibraryRootDao
 import com.spatiumapps.exo.audiobooks.core.database.dao.PlaybackProgressDao
@@ -32,6 +33,10 @@ object DatabaseModule {
 
     @Provides
     fun provideAudiobookDao(database: ExoAudiobooksDatabase): AudiobookDao = database.audiobookDao()
+
+    @Provides
+    fun provideAudiobookPlaybackPreferencesDao(database: ExoAudiobooksDatabase): AudiobookPlaybackPreferencesDao =
+        database.audiobookPlaybackPreferencesDao()
 
     @Provides
     fun provideChapterDao(database: ExoAudiobooksDatabase): ChapterDao = database.chapterDao()

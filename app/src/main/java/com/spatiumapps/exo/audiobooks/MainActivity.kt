@@ -15,7 +15,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -101,6 +100,8 @@ class MainActivity : ComponentActivity() {
                                 val playerUiState by playerViewModel.uiState.collectAsStateWithLifecycle()
                                 PlayerScreen(
                                     uiState = playerUiState,
+                                    onSetBookPlaybackSpeed = playerViewModel::onSetBookPlaybackSpeed,
+                                    onClearBookPlaybackSpeedOverride = playerViewModel::onClearBookPlaybackSpeedOverride,
                                     onPreviousChapter = playerViewModel::onPreviousChapter,
                                     onNextChapter = playerViewModel::onNextChapter,
                                     onSeekBackward = playerViewModel::onSeekBack,

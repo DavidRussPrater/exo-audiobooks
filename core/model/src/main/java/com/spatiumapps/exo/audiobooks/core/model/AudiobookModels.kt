@@ -30,3 +30,11 @@ data class ListeningProgress(
     val positionMs: Long,
     val updatedAtEpochMs: Long,
 )
+
+data class AudiobookPlaybackPreferences(
+    val audiobookId: String,
+    val playbackSpeed: Float? = null,
+    val seekBackIncrementMs: Long? = null,
+    val seekForwardIncrementMs: Long? = null,
+    val previousChapterThresholdMs: Long? = null,
+)
