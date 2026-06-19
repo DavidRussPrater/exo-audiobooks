@@ -27,8 +27,9 @@ subprojects {
     val ktlintRules by configurations.creating
     dependencies {
         ktlintCli(libsCatalog.findLibrary("ktlint-cli").get())
-        add("ktlintRuleset", libsCatalog.findLibrary("compose-rules-ktlint-legacy").get())
-        ktlintRules(libsCatalog.findLibrary("compose-rules-ktlint").get())
+        val composeRulesKtlint = libsCatalog.findLibrary("compose-rules-ktlint").get()
+        add("ktlintRuleset", composeRulesKtlint)
+        ktlintRules(composeRulesKtlint)
     }
 
     val ktlintSourceCheck = tasks.register<JavaExec>("ktlintSourceCheck") {

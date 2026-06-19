@@ -1,7 +1,7 @@
 package com.spatiumapps.exo.audiobooks.feature.player.player
 
-import com.spatiumapps.exo.audiobooks.core.model.Chapter
 import com.spatiumapps.exo.audiobooks.core.model.AudiobookPlaybackPreferences
+import com.spatiumapps.exo.audiobooks.core.model.Chapter
 import com.spatiumapps.exo.audiobooks.core.preferences.model.UserPreferences
 import com.spatiumapps.exo.audiobooks.feature.player.presentation.resolveChapterForPosition
 import com.spatiumapps.exo.audiobooks.feature.player.presentation.resolveEffectivePlaybackPreferences
