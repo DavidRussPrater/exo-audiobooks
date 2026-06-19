@@ -32,15 +32,16 @@ abstract class PlayerModule {
         fun provideExoPlayer(
             @ApplicationContext context: Context,
         ): ExoPlayer =
-            ExoPlayer.Builder(context)
+            ExoPlayer
+                .Builder(context)
                 .setAudioAttributes(
-                    androidx.media3.common.AudioAttributes.Builder()
+                    androidx.media3.common.AudioAttributes
+                        .Builder()
                         .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH) // Optimized for voice
                         .setUsage(C.USAGE_MEDIA)
                         .build(),
-                    true // Handle audio focus automatically
-                )
-                .setHandleAudioBecomingNoisy(true) // Pause automatically when headphones are unplugged
+                    true, // Handle audio focus automatically
+                ).setHandleAudioBecomingNoisy(true) // Pause automatically when headphones are unplugged
                 .build()
     }
 }

@@ -154,26 +154,26 @@ class AndroidLibraryScanner(
             )
         }
 
-fun sortChaptersForPlayback(chapters: List<Chapter>): List<Chapter> {
-    val hasRealOffsets = chapters.any { it.startPositionMs > 0L }
+    fun sortChaptersForPlayback(chapters: List<Chapter>): List<Chapter> {
+        val hasRealOffsets = chapters.any { it.startPositionMs > 0L }
 
-    return if (hasRealOffsets) {
-        chapters.sortedWith(
-            compareBy<Chapter> { it.startPositionMs }
-                .thenBy { chapterDiscTrackSortKey(it) ?: Int.MAX_VALUE }
-                .thenBy { it.trackNumber ?: extractLeadingNumberFromTitle(it.title) ?: Int.MAX_VALUE }
-                .thenBy { it.title },
-        )
-    } else {
-        chapters.sortedWith(
-            compareBy<Chapter> { chapterDiscTrackSortKey(it) ?: Int.MAX_VALUE }
-                .thenBy { it.trackNumber ?: extractLeadingNumberFromTitle(it.title) ?: Int.MAX_VALUE }
-                .thenBy { it.title },
-        )
+        return if (hasRealOffsets) {
+            chapters.sortedWith(
+                compareBy<Chapter> { it.startPositionMs }
+                    .thenBy { chapterDiscTrackSortKey(it) ?: Int.MAX_VALUE }
+                    .thenBy { it.trackNumber ?: extractLeadingNumberFromTitle(it.title) ?: Int.MAX_VALUE }
+                    .thenBy { it.title },
+            )
+        } else {
+            chapters.sortedWith(
+                compareBy<Chapter> { chapterDiscTrackSortKey(it) ?: Int.MAX_VALUE }
+                    .thenBy { it.trackNumber ?: extractLeadingNumberFromTitle(it.title) ?: Int.MAX_VALUE }
+                    .thenBy { it.title },
+            )
+        }
     }
-}
 
-private fun parseChapter(
+    private fun parseChapter(
         file: DocumentFile,
         extension: String,
         retriever: MediaMetadataRetriever,

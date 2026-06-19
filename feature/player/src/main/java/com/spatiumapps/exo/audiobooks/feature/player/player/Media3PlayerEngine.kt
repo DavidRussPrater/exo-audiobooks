@@ -123,14 +123,14 @@ class Media3PlayerEngine
                                             audiobookTitle = audiobookTitle,
                                             audiobookAuthor = audiobookAuthor,
                                             coverArtUri = coverArtUri,
-                                            chapterTitle = startChapterId
-                                                ?.let { chapterId ->
-                                                    loadedChapters.firstOrNull { it.id == chapterId }?.title
-                                                }
-                                                ?: loadedChapters.firstOrNull()?.title,
+                                            chapterTitle =
+                                                startChapterId
+                                                    ?.let { chapterId ->
+                                                        loadedChapters.firstOrNull { it.id == chapterId }?.title
+                                                    }
+                                                    ?: loadedChapters.firstOrNull()?.title,
                                         ),
-                                    )
-                                    .build(),
+                                    ).build(),
                                 true,
                             )
                             loadedChapterIds = loadedChapters.map { it.id }
@@ -159,8 +159,7 @@ class Media3PlayerEngine
                                                 coverArtUri = coverArtUri,
                                                 chapterTitle = chapter.title,
                                             ),
-                                        )
-                                        .build()
+                                        ).build()
                                 }
                             player.setMediaItems(mediaItems, true)
                             loadedChapterIds = chapterIds

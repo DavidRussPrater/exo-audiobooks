@@ -1,10 +1,10 @@
 package com.spatiumapps.exo.audiobooks.core.storage
 
+import com.spatiumapps.exo.audiobooks.core.model.Chapter
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import com.spatiumapps.exo.audiobooks.core.model.Chapter
 
 class AndroidLibraryScannerUtilsTest {
     @Test
