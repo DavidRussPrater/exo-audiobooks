@@ -9,6 +9,8 @@ interface PlaybackController {
 
     fun pause()
 
+    fun setPlaybackSpeed(speed: Float)
+
     fun seekTo(positionMs: Long)
 
     fun seekBy(deltaMs: Long)

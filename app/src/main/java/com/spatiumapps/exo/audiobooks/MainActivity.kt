@@ -9,23 +9,17 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -37,6 +31,7 @@ import androidx.navigation.compose.rememberNavController
 import com.spatiumapps.exo.audiobooks.feature.library.presentation.LibraryRoute
 import com.spatiumapps.exo.audiobooks.feature.player.presentation.PlayerScreen
 import com.spatiumapps.exo.audiobooks.feature.player.presentation.PlayerViewModel
+import com.spatiumapps.exo.audiobooks.settings.SettingsRoute
 import com.spatiumapps.exo.audiobooks.ui.theme.ExoAudiobooksTheme
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -114,10 +109,7 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                             composable(AppDestinations.SETTINGS.route) {
-                                AppTabScreen(
-                                    titleRes = AppDestinations.SETTINGS.label,
-                                    contentText = stringResource(AppDestinations.SETTINGS.label),
-                                )
+                                SettingsRoute()
                             }
                         }
                     }
@@ -127,48 +119,10 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Composable
-fun AppTabScreen(
-    @StringRes titleRes: Int,
-    contentText: String,
-    modifier: Modifier = Modifier,
-) {
-    Scaffold(
-        topBar = {
-            TopAppBar(title = { Text(stringResource(titleRes)) })
-        },
-        modifier = modifier.fillMaxSize(),
-    ) { innerPadding ->
-        Column(
-            modifier =
-                Modifier
-                    .padding(innerPadding)
-                    .padding(16.dp)
-                    .fillMaxSize(),
-        ) {
-            Text(
-                text = stringResource(R.string.screen, contentText),
-                style = MaterialTheme.typography.bodyLarge,
-            )
-        }
-    }
-}
-
 private fun MainActivity.persistReadPermission(uri: Uri) {
     val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
     runCatching {
         contentResolver.takePersistableUriPermission(uri, flags)
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun TabOnePreview() {
-    ExoAudiobooksTheme {
-        AppTabScreen(
-            titleRes = R.string.library,
-            contentText = "Preview Data",
-        )
     }
 }
 

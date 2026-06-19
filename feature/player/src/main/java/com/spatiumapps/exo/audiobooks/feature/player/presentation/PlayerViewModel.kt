@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.spatiumapps.exo.audiobooks.core.library.data.repository.LibraryRepository
 import com.spatiumapps.exo.audiobooks.core.model.Chapter
 import com.spatiumapps.exo.audiobooks.core.model.ListeningProgress
+import com.spatiumapps.exo.audiobooks.core.preferences.model.UserPreferences
+import com.spatiumapps.exo.audiobooks.core.preferences.repository.UserPreferencesRepository
 import com.spatiumapps.exo.audiobooks.feature.player.player.PlaybackController
 import com.spatiumapps.exo.audiobooks.feature.player.player.PlaybackControllerState
 import com.spatiumapps.exo.audiobooks.feature.player.player.PlayerEngine
@@ -32,17 +34,42 @@ class PlayerViewModel
     @Inject
     constructor(
         private val libraryRepository: LibraryRepository,
+        private val userPreferencesRepository: UserPreferencesRepository,
         private val playbackController: PlaybackController,
         private val playerEngine: PlayerEngine,
     ) : ViewModel() {
         private var loadedAudiobookId: String? = null
         private var loadedChapters: List<Chapter> = emptyList()
         private val selectedAudiobookId = MutableStateFlow<String?>(null)
+        private val userPreferences: StateFlow<UserPreferences> =
+            userPreferencesRepository
+                .observePreferences()
+                .stateIn(
+                    scope = viewModelScope,
+                    started = SharingStarted.WhileSubscribed(5_000),
+                    initialValue = UserPreferences(),
+                )
 
-        private val fallbackAudiobookId: StateFlow<String?> =
+        private val fallbackRecentAudiobookId: StateFlow<String?> =
             libraryRepository
                 .observeRecentLibrary()
                 .map { library -> library.firstOrNull()?.id }
+                .distinctUntilChanged()
+                .stateIn(
+                    scope = viewModelScope,
+                    started = SharingStarted.WhileSubscribed(5_000),
+                    initialValue = null,
+                )
+
+        private val preferredSavedAudiobookId: StateFlow<String?> =
+            userPreferences
+                .map { preferences ->
+                    if (preferences.rememberLastPlayedBook) {
+                        preferences.lastPlayedAudiobookId ?: preferences.lastSelectedAudiobookId
+                    } else {
+                        null
+                    }
+                }
                 .distinctUntilChanged()
                 .stateIn(
                     scope = viewModelScope,
@@ -56,7 +83,15 @@ class PlayerViewModel
         init {
             viewModelScope.launch {
                 selectedAudiobookId
-                    .combine(fallbackAudiobookId) { selected, fallback -> selected ?: fallback }
+                    .combine(preferredSavedAudiobookId) { selected, saved ->
+                        selected to saved
+                    }.combine(fallbackRecentAudiobookId) { (selected, saved), recent ->
+                        resolvePreferredAudiobookId(
+                            selectedAudiobookId = selected,
+                            savedAudiobookId = saved,
+                            recentAudiobookId = recent,
+                        )
+                    }
                     .distinctUntilChanged()
                     .flatMapLatest { audiobookId ->
                         if (audiobookId == null) {
@@ -92,8 +127,9 @@ class PlayerViewModel
                             return@collect
                         }
 
+                        val didChangeBook = loadedAudiobookId != book.id
                         val shouldReloadPlayer =
-                            loadedAudiobookId != book.id || loadedChapters != book.chapters
+                            didChangeBook || loadedChapters != book.chapters
                         val resumeAbsolutePositionMs =
                             if (loadedAudiobookId == book.id && loadedChapters != book.chapters) {
                                 currentAbsolutePositionMs()
@@ -124,6 +160,11 @@ class PlayerViewModel
                             )
                             loadedAudiobookId = book.id
                             loadedChapters = book.chapters
+                        }
+                        if (didChangeBook) {
+                            if (userPreferences.value.rememberLastPlayedBook) {
+                                userPreferencesRepository.updateLastPlayedAudiobookId(book.id)
+                            }
                         }
                         _uiState.update {
                             it.copy(
@@ -181,6 +222,14 @@ class PlayerViewModel
             }
 
             viewModelScope.launch {
+                userPreferences.collect { preferences ->
+                    if (_uiState.value.playbackSpeed != preferences.playbackSpeed) {
+                        playbackController.setPlaybackSpeed(preferences.playbackSpeed)
+                    }
+                }
+            }
+
+            viewModelScope.launch {
                 while (isActive) {
                     val state = _uiState.value
                     val audiobookId = state.audiobookId
@@ -193,11 +242,11 @@ class PlayerViewModel
         }
 
         fun onSeekBack() {
-            playerEngine.seekBy(-SEEK_FORWARD_MS)
+            playerEngine.seekBy(-userPreferences.value.seekBackIncrementMs)
         }
 
         fun onSeekForward() {
-            playerEngine.seekBy(SEEK_FORWARD_MS)
+            playerEngine.seekBy(userPreferences.value.seekForwardIncrementMs)
         }
 
         fun onPreviousChapter() {
@@ -207,7 +256,7 @@ class PlayerViewModel
             val shouldGoToPreviousChapter =
                 shouldSeekToPreviousChapter(
                     positionWithinChapterMs = _uiState.value.positionMs,
-                    thresholdMs = PREVIOUS_CHAPTER_THRESHOLD_MS,
+                    thresholdMs = userPreferences.value.previousChapterThresholdMs,
                 )
             val targetChapter =
                 if (shouldGoToPreviousChapter) {
@@ -240,6 +289,9 @@ class PlayerViewModel
 
         fun selectAudiobook(audiobookId: String) {
             selectedAudiobookId.value = audiobookId
+            viewModelScope.launch {
+                userPreferencesRepository.updateLastSelectedAudiobookId(audiobookId)
+            }
         }
 
         private fun persistCurrentProgress() {
@@ -292,11 +344,16 @@ internal fun resolveResumeChapter(
     progressChapterId
         ?.let { chapterId -> chapters.firstOrNull { it.id == chapterId } }
         ?: resolveChapterForPosition(
-            chapters = chapters,
-            absolutePositionMs = absolutePositionMs,
+    chapters = chapters,
+    absolutePositionMs = absolutePositionMs,
         )
         ?: chapters.firstOrNull()
 
+internal fun resolvePreferredAudiobookId(
+    selectedAudiobookId: String?,
+    savedAudiobookId: String?,
+    recentAudiobookId: String?,
+): String? = selectedAudiobookId ?: savedAudiobookId ?: recentAudiobookId
+
 private const val SEEK_FORWARD_MS = 30_000L
 private const val PROGRESS_SAVE_INTERVAL_MS = 5_000L
-private const val PREVIOUS_CHAPTER_THRESHOLD_MS = 5_000L

@@ -36,6 +36,7 @@ kotlin {
 dependencies {
     implementation(project(":core:library-data"))
     implementation(project(":core:model"))
+    implementation(project(":core:preferences"))
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.core.ktx)

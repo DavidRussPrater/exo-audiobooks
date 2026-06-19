@@ -1,6 +1,7 @@
 package com.spatiumapps.exo.audiobooks.core.preferences.model
 
 data class UserPreferences(
+    val rememberLastPlayedBook: Boolean = true,
     val playbackSpeed: Float = 1f,
     val seekBackIncrementMs: Long = 10_000L,
     val seekForwardIncrementMs: Long = 30_000L,

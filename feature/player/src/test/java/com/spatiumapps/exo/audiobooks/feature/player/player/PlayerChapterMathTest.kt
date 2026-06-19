@@ -2,6 +2,7 @@ package com.spatiumapps.exo.audiobooks.feature.player.player
 
 import com.spatiumapps.exo.audiobooks.core.model.Chapter
 import com.spatiumapps.exo.audiobooks.feature.player.presentation.resolveChapterForPosition
+import com.spatiumapps.exo.audiobooks.feature.player.presentation.resolvePreferredAudiobookId
 import com.spatiumapps.exo.audiobooks.feature.player.presentation.resolveResumeChapter
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -113,6 +114,30 @@ class PlayerChapterMathTest {
             )
 
         assertEquals("chapter-2", chapter?.id)
+    }
+
+    @Test
+    fun `resolvePreferredAudiobookId prefers explicit selection over saved and recent`() {
+        val audiobookId =
+            resolvePreferredAudiobookId(
+                selectedAudiobookId = "selected-book",
+                savedAudiobookId = "saved-book",
+                recentAudiobookId = "recent-book",
+            )
+
+        assertEquals("selected-book", audiobookId)
+    }
+
+    @Test
+    fun `resolvePreferredAudiobookId prefers saved book over recent fallback`() {
+        val audiobookId =
+            resolvePreferredAudiobookId(
+                selectedAudiobookId = null,
+                savedAudiobookId = "saved-book",
+                recentAudiobookId = "recent-book",
+            )
+
+        assertEquals("saved-book", audiobookId)
     }
 
     private fun chapter(

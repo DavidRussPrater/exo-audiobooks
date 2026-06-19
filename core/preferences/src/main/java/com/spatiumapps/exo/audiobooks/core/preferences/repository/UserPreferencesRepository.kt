@@ -7,6 +7,8 @@ import kotlinx.coroutines.flow.Flow
 interface UserPreferencesRepository {
     fun observePreferences(): Flow<UserPreferences>
 
+    suspend fun updateRememberLastPlayedBook(rememberLastPlayedBook: Boolean)
+
     suspend fun updatePlaybackSpeed(playbackSpeed: Float)
 
     suspend fun updateSeekBackIncrementMs(seekBackIncrementMs: Long)

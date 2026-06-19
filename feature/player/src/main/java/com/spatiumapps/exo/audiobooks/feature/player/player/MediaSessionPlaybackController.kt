@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import androidx.media3.common.C
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -69,6 +70,13 @@ class MediaSessionPlaybackController
             controller?.pause()
             emitState()
             syncTicker()
+        }
+
+        override fun setPlaybackSpeed(speed: Float) {
+            withController {
+                playbackParameters = PlaybackParameters(speed)
+                emitState()
+            }
         }
 
         override fun seekTo(positionMs: Long) {
