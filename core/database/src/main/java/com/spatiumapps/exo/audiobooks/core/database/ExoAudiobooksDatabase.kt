@@ -21,8 +21,8 @@ import com.spatiumapps.exo.audiobooks.core.database.entity.PlaybackProgressEntit
         PlaybackProgressEntity::class,
         LibraryRootEntity::class,
     ],
-    version = 2,
-    exportSchema = true,
+    version = 1,
+    exportSchema = false,
 )
 abstract class ExoAudiobooksDatabase : RoomDatabase() {
     abstract fun audiobookDao(): AudiobookDao
