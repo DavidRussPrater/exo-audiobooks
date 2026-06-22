@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_title">Player</string>
+    <string name="player_label_title">Title: %1$s</string>
+    <string name="player_label_author">Author: %1$s</string>
+    <string name="player_label_chapter">Chapter: %1$s</string>
+    <string name="player_label_chapter_count">Chapters: %1$d</string>
+    <string name="player_label_position_ms">Position: %1$d ms</string>
+    <string name="player_label_duration_ms">Duration: %1$d ms</string>
+    <string name="player_label_state">State: %1$s</string>
+    <string name="player_state_playing">Playing</string>
+    <string name="player_state_paused">Paused</string>
+    <string name="player_label_speed">Speed: %1$.2fx</string>
+    <string name="player_book_speed_override">Using book speed override</string>
+    <string name="player_global_speed">Using global speed %1$.2fx</string>
+    <string name="player_back_skip_seconds">Back skip: %1$ds</string>
+    <string name="player_forward_skip_seconds">Forward skip: %1$ds</string>
+    <string name="player_previous_chapter">Prev Chapter</string>
+    <string name="player_next_chapter">Next Chapter</string>
+    <string name="player_seek_backward">-30s</string>
+    <string name="player_seek_forward">+30s</string>
+    <string name="player_pause">Pause</string>
+    <string name="player_play">Play</string>
+    <string name="player_book_speed_1_0">Book speed 1.0x</string>
+    <string name="player_book_speed_1_25">Book speed 1.25x</string>
+    <string name="player_book_speed_1_5">Book speed 1.5x</string>
+    <string name="player_use_global_speed">Use Global Speed</string>
+</resources>

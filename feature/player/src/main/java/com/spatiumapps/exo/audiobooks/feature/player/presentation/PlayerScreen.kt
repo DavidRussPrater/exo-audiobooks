@@ -17,7 +17,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.spatiumapps.exo.audiobooks.feature.player.R
 
 @Composable
 fun PlayerScreen(
@@ -40,7 +42,7 @@ fun PlayerScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text("Player") })
+            TopAppBar(title = { Text(stringResource(R.string.player_title)) })
         },
         modifier = modifier.fillMaxSize(),
     ) { innerPadding ->
@@ -79,6 +81,15 @@ fun PlayerScreen(
                 }
 
                 PlayerScreenState.Ready -> {
+                    val playbackStateLabel =
+                        stringResource(
+                            if (uiState.isPlaying) {
+                                R.string.player_state_playing
+                            } else {
+                                R.string.player_state_paused
+                            },
+                        )
+
                     Column(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier =
@@ -87,51 +98,72 @@ fun PlayerScreen(
                                 .padding(16.dp)
                                 .fillMaxSize(),
                     ) {
-                        Text("Title: ${uiState.title}")
-                        Text("Author: ${uiState.author}")
-                        Text("Chapter: ${uiState.chapterTitle}")
-                        Text("Chapters: ${uiState.chapterCount}")
-                        Text("Position: ${uiState.positionMs} ms")
-                        Text("Duration: ${uiState.durationMs} ms")
-                        Text("State: ${if (uiState.isPlaying) "Playing" else "Paused"}")
-                        Text("Speed: ${uiState.playbackSpeed}x")
+                        Text(stringResource(R.string.player_label_title, uiState.title))
+                        Text(stringResource(R.string.player_label_author, uiState.author))
+                        Text(stringResource(R.string.player_label_chapter, uiState.chapterTitle))
+                        Text(stringResource(R.string.player_label_chapter_count, uiState.chapterCount))
+                        Text(stringResource(R.string.player_label_position_ms, uiState.positionMs))
+                        Text(stringResource(R.string.player_label_duration_ms, uiState.durationMs))
+                        Text(stringResource(R.string.player_label_state, playbackStateLabel))
+                        Text(stringResource(R.string.player_label_speed, uiState.playbackSpeed))
                         Text(
                             if (uiState.isPlaybackSpeedOverriddenForBook) {
-                                "Using book speed override"
+                                stringResource(R.string.player_book_speed_override)
                             } else {
-                                "Using global speed ${uiState.globalPlaybackSpeed}x"
+                                stringResource(
+                                    R.string.player_global_speed,
+                                    uiState.globalPlaybackSpeed,
+                                )
                             },
                         )
-                        Text("Back skip: ${uiState.seekBackIncrementMs / 1000}s")
-                        Text("Forward skip: ${uiState.seekForwardIncrementMs / 1000}s")
+                        Text(
+                            stringResource(
+                                R.string.player_back_skip_seconds,
+                                uiState.seekBackIncrementMs / 1000,
+                            ),
+                        )
+                        Text(
+                            stringResource(
+                                R.string.player_forward_skip_seconds,
+                                uiState.seekForwardIncrementMs / 1000,
+                            ),
+                        )
 
                         Button(onClick = onPreviousChapter) {
-                            Text("Prev Chapter")
+                            Text(stringResource(R.string.player_previous_chapter))
                         }
                         Button(onClick = onNextChapter) {
-                            Text("Next Chapter")
+                            Text(stringResource(R.string.player_next_chapter))
                         }
                         Button(onClick = onSeekBackward) {
-                            Text("-30s")
+                            Text(stringResource(R.string.player_seek_backward))
                         }
                         Button(onClick = onSeekForward) {
-                            Text("+30s")
+                            Text(stringResource(R.string.player_seek_forward))
                         }
                         Button(onClick = onTogglePlayPause) {
-                            Text(if (uiState.isPlaying) "Pause" else "Play")
+                            Text(
+                                stringResource(
+                                    if (uiState.isPlaying) {
+                                        R.string.player_pause
+                                    } else {
+                                        R.string.player_play
+                                    },
+                                ),
+                            )
                         }
                         Button(onClick = { onSetBookPlaybackSpeed(1f) }) {
-                            Text("Book speed 1.0x")
+                            Text(stringResource(R.string.player_book_speed_1_0))
                         }
                         Button(onClick = { onSetBookPlaybackSpeed(1.25f) }) {
-                            Text("Book speed 1.25x")
+                            Text(stringResource(R.string.player_book_speed_1_25))
                         }
                         Button(onClick = { onSetBookPlaybackSpeed(1.5f) }) {
-                            Text("Book speed 1.5x")
+                            Text(stringResource(R.string.player_book_speed_1_5))
                         }
                         if (uiState.isPlaybackSpeedOverriddenForBook) {
                             Button(onClick = onClearBookPlaybackSpeedOverride) {
-                                Text("Use Global Speed")
+                                Text(stringResource(R.string.player_use_global_speed))
                             }
                         }
                     }
