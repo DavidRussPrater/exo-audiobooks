@@ -19,6 +19,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
 import java.io.DataInputStream
+import java.io.File
 import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.charset.Charset
@@ -44,7 +45,8 @@ class AndroidLibraryScanner(
             var skippedFileCount = 0
             val coroutineContext = currentCoroutineContext()
 
-            withMetadataRetriever { retriever ->
+            val books = withMetadataRetriever { retriever ->
+                // Reuse one retriever across the scan and isolate per-file failures below.
                 input.roots.forEach { rootUriString ->
                     val root = DocumentFile.fromTreeUri(context, rootUriString.toUri())
                     if (root == null || !root.exists()) {
@@ -99,6 +101,7 @@ class AndroidLibraryScanner(
 
                         val parseResult =
                             runCatching {
+                                // Keep a single corrupt file from aborting the shared-retriever scan.
                                 parseChapter(
                                     file = node,
                                     extension = extension,
@@ -123,15 +126,14 @@ class AndroidLibraryScanner(
                                         author = parseResult.author,
                                         narrator = parseResult.narrator,
                                         genre = parseResult.genre,
+                                        bookFolderUri = parseResult.bookFolderUri,
                                     )
                                 }
                             book.chapters += parseResult.chapters
                         }
                     }
                 }
-            }
 
-            val books =
                 booksByKey.values
                     .map { book ->
                         val sortedChapters = sortChaptersForPlayback(book.chapters)
@@ -141,10 +143,12 @@ class AndroidLibraryScanner(
                             author = book.author,
                             narrator = book.narrator,
                             genre = book.genre,
+                            coverUri = resolveCoverUri(book, sortedChapters, retriever),
                             totalDurationMs = sortedChapters.sumOf { it.durationMs },
                             chapters = sortedChapters,
                         )
                     }.sortedBy { it.title }
+            }
 
             ScanResult(
                 books = books,
@@ -252,8 +256,115 @@ class AndroidLibraryScanner(
             author = authorCandidate.value,
             narrator = metadata.narrator,
             genre = metadata.genre,
+            bookFolderUri = folderContext.bookUri,
             chapters = chapters,
         )
+    }
+
+    private fun resolveCoverUri(
+        book: MutableBook,
+        chapters: List<Chapter>,
+        retriever: MediaMetadataRetriever,
+    ): String? =
+        findSidecarArtworkUri(book.bookFolderUri)
+            ?: resolveEmbeddedArtworkUri(book, chapters, retriever)
+
+    private fun findSidecarArtworkUri(bookFolderUri: String?): String? {
+        val folder = documentFileForUri(bookFolderUri) ?: return null
+        val imageFiles = folder.listFiles().filter { it.isFile && it.isImageFile() }
+        if (imageFiles.isEmpty()) return null
+
+        val preferredMatch =
+            imageFiles.firstOrNull { file ->
+                file.name.normalized()?.lowercase(Locale.US) in PREFERRED_ARTWORK_FILE_NAMES
+            }
+        if (preferredMatch != null) {
+            return preferredMatch.uri.toString()
+        }
+
+        return imageFiles.singleOrNull()?.uri?.toString()
+    }
+
+    private fun resolveEmbeddedArtworkUri(
+        book: MutableBook,
+        chapters: List<Chapter>,
+        retriever: MediaMetadataRetriever,
+    ): String? {
+        val sourceUri = chapters.singleSourceUriOrNull() ?: return null
+        val source = sourceUri.toUri()
+
+        val embeddedArtwork =
+            runCatching {
+                retriever.setDataSource(context, source)
+                retriever.embeddedPicture
+            }.getOrNull() ?: return null
+
+        return cacheEmbeddedArtwork(
+            cacheKey = book.id,
+            sourceUri = sourceUri,
+            bytes = embeddedArtwork,
+        )?.toUri()?.toString()
+    }
+
+    private fun cacheEmbeddedArtwork(
+        cacheKey: String,
+        sourceUri: String,
+        bytes: ByteArray,
+    ): File? {
+        val extension = artworkFileExtension(bytes)
+        val artworkDirectory = File(context.filesDir, EMBEDDED_ARTWORK_DIRECTORY_NAME)
+        if (!artworkDirectory.exists() && !artworkDirectory.mkdirs()) {
+            return null
+        }
+
+        val targetFile = File(artworkDirectory, "${cacheSafeSegment(cacheKey)}.$extension")
+        if (targetFile.exists() && targetFile.length() > 0L) {
+            return targetFile
+        }
+
+        return runCatching {
+            targetFile.writeBytes(bytes)
+            targetFile
+        }.getOrElse {
+            File(artworkDirectory, "${cacheSafeSegment(sourceUri)}.$extension")
+                .takeIf { fallback ->
+                    runCatching {
+                        fallback.writeBytes(bytes)
+                        true
+                    }.getOrDefault(false)
+                }
+        }
+    }
+
+    private fun artworkFileExtension(bytes: ByteArray): String =
+        when {
+            bytes.size >= 8 &&
+                bytes[0] == 0x89.toByte() &&
+                bytes[1] == 0x50.toByte() &&
+                bytes[2] == 0x4E.toByte() &&
+                bytes[3] == 0x47.toByte() -> "png"
+
+            bytes.size >= 3 &&
+                bytes[0] == 0xFF.toByte() &&
+                bytes[1] == 0xD8.toByte() &&
+                bytes[2] == 0xFF.toByte() -> "jpg"
+
+            bytes.size >= 12 &&
+                bytes.copyOfRange(0, 4).contentEquals("RIFF".toByteArray()) &&
+                bytes.copyOfRange(8, 12).contentEquals("WEBP".toByteArray()) -> "webp"
+
+            else -> "jpg"
+        }
+
+    private fun cacheSafeSegment(value: String): String =
+        value
+            .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            .take(120)
+
+    private fun documentFileForUri(uriString: String?): DocumentFile? {
+        val uri = uriString?.toUri() ?: return null
+        return DocumentFile.fromTreeUri(context, uri)
+            ?: DocumentFile.fromSingleUri(context, uri)
     }
 
     private fun extractEmbeddedChapterCues(
@@ -779,6 +890,20 @@ internal fun extractLeadingNumberFromTitle(text: String): Int? {
     return digits.toIntOrNull()
 }
 
+private fun List<Chapter>.singleSourceUriOrNull(): String? {
+    val distinctUris = asSequence().map { it.sourceUri }.distinct().toList()
+    return distinctUris.singleOrNull()
+}
+
+private fun DocumentFile.isImageFile(): Boolean {
+    val normalizedName = name.normalized()?.lowercase(Locale.US).orEmpty()
+    return type?.startsWith("image/") == true ||
+        normalizedName.endsWith(".jpg") ||
+        normalizedName.endsWith(".jpeg") ||
+        normalizedName.endsWith(".png") ||
+        normalizedName.endsWith(".webp")
+}
+
 internal fun String?.normalized(): String? = this?.trim()?.takeIf { it.isNotEmpty() }
 
 internal fun MutableList<ScanError>.addBounded(
@@ -861,6 +986,7 @@ private data class ParsedBookRow(
     val author: String?,
     val narrator: String?,
     val genre: String?,
+    val bookFolderUri: String?,
     val chapters: List<Chapter>,
 )
 
@@ -870,6 +996,7 @@ private data class MutableBook(
     val author: String?,
     val narrator: String?,
     val genre: String?,
+    val bookFolderUri: String?,
     val chapters: MutableList<Chapter> = mutableListOf(),
 )
 
@@ -882,8 +1009,21 @@ internal data class EmbeddedChapterCue(
 
 private const val CHAPTER_TRACK_BUFFER_BYTES = 8 * 1024
 private const val MP4_ATOM_HEADER_BYTES = 8L
+private const val EMBEDDED_ARTWORK_DIRECTORY_NAME = "audiobook_artwork"
 private val MP4_CONTAINER_ATOMS = setOf("moov", "udta", "trak", "mdia", "minf", "stbl", "meta")
 private val DISC_TRACK_REGEX = Regex("""[dD](\d+)[^\d]?[tT](\d+)""")
+private val PREFERRED_ARTWORK_FILE_NAMES =
+    setOf(
+        "cover.jpg",
+        "cover.jpeg",
+        "cover.png",
+        "folder.jpg",
+        "folder.jpeg",
+        "folder.png",
+        "front.jpg",
+        "front.jpeg",
+        "front.png",
+    )
 
 private data class RawChapterRecord(
     val rawTimestamp: Long,
