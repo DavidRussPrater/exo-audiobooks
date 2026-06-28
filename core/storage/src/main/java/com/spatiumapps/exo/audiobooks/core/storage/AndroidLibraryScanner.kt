@@ -3,6 +3,7 @@ package com.spatiumapps.exo.audiobooks.core.storage
 import android.content.Context
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
+import android.util.Log
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import androidx.media3.common.C
@@ -30,6 +31,7 @@ class AndroidLibraryScanner(
     private val context: Context,
 ) : LibraryScanner {
     private companion object {
+        const val TAG = "AndroidLibraryScanner"
         const val MAX_SCAN_ERRORS = 500
         const val UNKNOWN_BOOK = "Unknown book"
         const val UNKNOWN_CHAPTER = "Unknown chapter"
@@ -37,118 +39,140 @@ class AndroidLibraryScanner(
 
     override suspend fun scan(input: ScanInput): ScanResult =
         withContext(Dispatchers.IO) {
+            val scanStartedAt = System.currentTimeMillis()
             val validExtensions = input.includeExtensions.map { it.lowercase(Locale.US) }.toSet()
             val booksByKey = linkedMapOf<String, MutableBook>()
             val seenChapterUris = hashSetOf<String>()
             val errors = mutableListOf<ScanError>()
+            val sourceScanCache = mutableMapOf<String, SourceScanCacheEntry>()
+            val sidecarArtworkCache = mutableMapOf<String, String?>()
+            val timingStats = ScanTimingStats()
             var scannedFileCount = 0
             var skippedFileCount = 0
             val coroutineContext = currentCoroutineContext()
 
-            val books = withMetadataRetriever { retriever ->
-                // Reuse one retriever across the scan and isolate per-file failures below.
-                input.roots.forEach { rootUriString ->
-                    val root = DocumentFile.fromTreeUri(context, rootUriString.toUri())
-                    if (root == null || !root.exists()) {
-                        errors.addBounded(ScanError(rootUriString, "Invalid or inaccessible tree URI"), MAX_SCAN_ERRORS)
-                        return@forEach
-                    }
+            val books =
+                withMetadataRetriever { retriever ->
+                    // Reuse one retriever across the scan and isolate per-file failures below.
+                    input.roots.forEach { rootUriString ->
+                        val root = DocumentFile.fromTreeUri(context, rootUriString.toUri())
+                        if (root == null || !root.exists()) {
+                            errors.addBounded(ScanError(rootUriString, "Invalid or inaccessible tree URI"), MAX_SCAN_ERRORS)
+                            return@forEach
+                        }
 
-                    val stack = ArrayDeque<ScanNode>()
-                    stack.add(ScanNode(root, FolderContext(author = null, book = null, bookUri = null)))
+                        val stack = ArrayDeque<ScanNode>()
+                        stack.add(ScanNode(root, FolderContext(author = null, book = null, bookUri = null)))
 
-                    while (stack.isNotEmpty()) {
-                        coroutineContext.ensureActive()
-                        val (node, currentFolderContext) = stack.removeLast()
+                        while (stack.isNotEmpty()) {
+                            coroutineContext.ensureActive()
+                            val (node, currentFolderContext) = stack.removeLast()
 
-                        if (node.isDirectory) {
-                            val children =
-                                runCatching { node.listFiles() }
-                                    .getOrElse { throwable ->
-                                        errors.addBounded(
-                                            ScanError(node.uri.toString(), throwable.message ?: "Failed to list directory"),
-                                            MAX_SCAN_ERRORS,
+                            if (node.isDirectory) {
+                                val children =
+                                    runCatching { node.listFiles() }
+                                        .getOrElse { throwable ->
+                                            errors.addBounded(
+                                                ScanError(node.uri.toString(), throwable.message ?: "Failed to list directory"),
+                                                MAX_SCAN_ERRORS,
+                                            )
+                                            emptyArray()
+                                        }
+                                val childrenContext =
+                                    if (currentFolderContext.author == null) {
+                                        FolderContext(author = node.name?.normalized(), book = null, bookUri = null)
+                                    } else {
+                                        FolderContext(
+                                            author = currentFolderContext.author,
+                                            book = node.name?.normalized(),
+                                            bookUri = node.uri.toString(),
                                         )
-                                        emptyArray()
                                     }
-                            val childrenContext =
-                                if (currentFolderContext.author == null) {
-                                    FolderContext(author = node.name?.normalized(), book = null, bookUri = null)
-                                } else {
-                                    FolderContext(
-                                        author = currentFolderContext.author,
-                                        book = node.name?.normalized(),
-                                        bookUri = node.uri.toString(),
-                                    )
-                                }
-                            children.forEach { stack.add(ScanNode(it, childrenContext)) }
-                            continue
-                        }
-
-                        val fileName = node.name.orEmpty()
-                        val extension = fileName.substringAfterLast('.', "").lowercase(Locale.US)
-                        if (extension !in validExtensions) {
-                            skippedFileCount++
-                            continue
-                        }
-
-                        scannedFileCount++
-                        val chapterUri = node.uri.toString()
-                        if (!seenChapterUris.add(chapterUri)) {
-                            skippedFileCount++
-                            continue
-                        }
-
-                        val parseResult =
-                            runCatching {
-                                // Keep a single corrupt file from aborting the shared-retriever scan.
-                                parseChapter(
-                                    file = node,
-                                    extension = extension,
-                                    retriever = retriever,
-                                    folderContext = currentFolderContext,
-                                    preferConventionalFolders = input.preferConventionalFolders,
-                                )
-                            }.getOrElse { throwable ->
-                                errors.addBounded(
-                                    ScanError(node.uri.toString(), throwable.message ?: "Failed to parse metadata"),
-                                    MAX_SCAN_ERRORS,
-                                )
-                                null
+                                children.forEach { stack.add(ScanNode(it, childrenContext)) }
+                                continue
                             }
 
-                        if (parseResult != null) {
-                            val book =
-                                booksByKey.getOrPut(parseResult.bookKey) {
-                                    MutableBook(
-                                        id = parseResult.bookKey,
-                                        title = parseResult.bookTitle,
-                                        author = parseResult.author,
-                                        narrator = parseResult.narrator,
-                                        genre = parseResult.genre,
-                                        bookFolderUri = parseResult.bookFolderUri,
+                            val fileName = node.name.orEmpty()
+                            val extension = fileName.substringAfterLast('.', "").lowercase(Locale.US)
+                            if (extension !in validExtensions) {
+                                skippedFileCount++
+                                continue
+                            }
+
+                            scannedFileCount++
+                            val chapterUri = node.uri.toString()
+                            if (!seenChapterUris.add(chapterUri)) {
+                                skippedFileCount++
+                                continue
+                            }
+
+                            val parseResult =
+                                runCatching {
+                                    // Keep a single corrupt file from aborting the shared-retriever scan.
+                                    parseChapter(
+                                        file = node,
+                                        extension = extension,
+                                        retriever = retriever,
+                                        sourceScanCache = sourceScanCache,
+                                        extractEmbeddedChapters = input.extractEmbeddedChapters,
+                                        timingStats = timingStats,
+                                        folderContext = currentFolderContext,
+                                        preferConventionalFolders = input.preferConventionalFolders,
                                     )
+                                }.getOrElse { throwable ->
+                                    errors.addBounded(
+                                        ScanError(node.uri.toString(), throwable.message ?: "Failed to parse metadata"),
+                                        MAX_SCAN_ERRORS,
+                                    )
+                                    null
                                 }
-                            book.chapters += parseResult.chapters
+
+                            if (parseResult != null) {
+                                val book =
+                                    booksByKey.getOrPut(parseResult.bookKey) {
+                                        MutableBook(
+                                            id = parseResult.bookKey,
+                                            title = parseResult.bookTitle,
+                                            author = parseResult.author,
+                                            narrator = parseResult.narrator,
+                                            genre = parseResult.genre,
+                                            bookFolderUri = parseResult.bookFolderUri,
+                                        )
+                                    }
+                                book.chapters += parseResult.chapters
+                            }
                         }
                     }
+
+                    booksByKey.values
+                        .map { book ->
+                            val sortedChapters = sortChaptersForPlayback(book.chapters)
+                            Audiobook(
+                                id = book.id,
+                                title = book.title,
+                                author = book.author,
+                                narrator = book.narrator,
+                                genre = book.genre,
+                                coverUri =
+                                    measureTimedValue(
+                                        onElapsed = { timingStats.coverResolutionTimeMs += it },
+                                    ) {
+                                        resolveCoverUri(book, sortedChapters, retriever, sourceScanCache, sidecarArtworkCache)
+                                    },
+                                totalDurationMs = sortedChapters.sumOf { it.durationMs },
+                                chapters = sortedChapters,
+                            )
+                        }.sortedBy { it.title }
                 }
 
-                booksByKey.values
-                    .map { book ->
-                        val sortedChapters = sortChaptersForPlayback(book.chapters)
-                        Audiobook(
-                            id = book.id,
-                            title = book.title,
-                            author = book.author,
-                            narrator = book.narrator,
-                            genre = book.genre,
-                            coverUri = resolveCoverUri(book, sortedChapters, retriever),
-                            totalDurationMs = sortedChapters.sumOf { it.durationMs },
-                            chapters = sortedChapters,
-                        )
-                    }.sortedBy { it.title }
-            }
+            val totalScanTimeMs = System.currentTimeMillis() - scanStartedAt
+            Log.d(
+                TAG,
+                "scan complete total=${totalScanTimeMs}ms books=${books.size} scannedFiles=$scannedFileCount " +
+                    "extractEmbeddedChapters=${input.extractEmbeddedChapters} " +
+                    "skippedFiles=$skippedFileCount errors=${errors.size} metadata=${timingStats.metadataReadTimeMs}ms " +
+                    "chapters=${timingStats.chapterExtractionTimeMs}ms covers=${timingStats.coverResolutionTimeMs}ms",
+            )
 
             ScanResult(
                 books = books,
@@ -181,32 +205,26 @@ class AndroidLibraryScanner(
         file: DocumentFile,
         extension: String,
         retriever: MediaMetadataRetriever,
+        sourceScanCache: MutableMap<String, SourceScanCacheEntry>,
+        extractEmbeddedChapters: Boolean,
+        timingStats: ScanTimingStats,
         folderContext: FolderContext,
         preferConventionalFolders: Boolean,
     ): ParsedBookRow {
         val fileUri = file.uri
+        val sourceUri = fileUri.toString()
         val metadata =
-            runCatching {
-                retriever.setDataSource(context, fileUri)
-                ExtractedMetadata(
-                    title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE).normalized(),
-                    author = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_AUTHOR).normalized(),
-                    narrator = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_WRITER).normalized(),
-                    album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM).normalized(),
-                    genre = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE).normalized(),
-                    trackNumber =
-                        retriever
-                            .extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)
-                            ?.substringBefore('/')
-                            ?.toIntOrNull(),
-                    durationMs =
-                        retriever
-                            .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                            ?.toLongOrNull() ?: 0L,
-                )
-            }.getOrElse {
-                ExtractedMetadata(durationMs = 0L)
-            }
+            sourceScanCache
+                .getOrPut(sourceUri) {
+                    SourceScanCacheEntry(
+                        metadata =
+                            measureTimedValue(
+                                onElapsed = { timingStats.metadataReadTimeMs += it },
+                            ) {
+                                readMetadata(fileUri, retriever)
+                            },
+                    )
+                }.metadata
 
         val titleCandidate =
             chooseMetadata(
@@ -232,18 +250,22 @@ class AndroidLibraryScanner(
 
         val bookTitle = bookCandidate.value ?: UNKNOWN_BOOK
         val embeddedChapterCues =
-            if (extension == "m4b" || extension == "m4a" || extension == "mp4") {
-                extractEmbeddedChapterCues(
-                    fileUri = fileUri,
-                    fileDurationMs = metadata.durationMs,
-                )
+            if (shouldExtractEmbeddedChapters(extractEmbeddedChapters = extractEmbeddedChapters, extension = extension)) {
+                measureTimedValue(
+                    onElapsed = { timingStats.chapterExtractionTimeMs += it },
+                ) {
+                    extractEmbeddedChapterCues(
+                        fileUri = fileUri,
+                        fileDurationMs = metadata.durationMs,
+                    )
+                }
             } else {
                 emptyList()
             }
 
         val chapters =
             buildChaptersForFile(
-                fileUri = fileUri.toString(),
+                fileUri = sourceUri,
                 title = titleCandidate.value ?: UNKNOWN_CHAPTER,
                 durationMs = metadata.durationMs,
                 trackNumber = metadata.trackNumber,
@@ -261,36 +283,60 @@ class AndroidLibraryScanner(
         )
     }
 
+    private fun shouldExtractEmbeddedChapters(
+        extractEmbeddedChapters: Boolean,
+        extension: String,
+    ): Boolean = extractEmbeddedChapters && (extension == "m4b" || extension == "m4a" || extension == "mp4")
+
     private fun resolveCoverUri(
         book: MutableBook,
         chapters: List<Chapter>,
         retriever: MediaMetadataRetriever,
+        sourceScanCache: MutableMap<String, SourceScanCacheEntry>,
+        sidecarArtworkCache: MutableMap<String, String?>,
     ): String? =
-        findSidecarArtworkUri(book.bookFolderUri)
-            ?: resolveEmbeddedArtworkUri(book, chapters, retriever)
+        findSidecarArtworkUri(book.bookFolderUri, sidecarArtworkCache)
+            ?: resolveEmbeddedArtworkUri(book, chapters, retriever, sourceScanCache)
 
-    private fun findSidecarArtworkUri(bookFolderUri: String?): String? {
+    private fun findSidecarArtworkUri(
+        bookFolderUri: String?,
+        sidecarArtworkCache: MutableMap<String, String?>,
+    ): String? {
+        val cacheKey = bookFolderUri ?: return null
+        if (sidecarArtworkCache.containsKey(cacheKey)) {
+            return sidecarArtworkCache[cacheKey]
+        }
+
         val folder = documentFileForUri(bookFolderUri) ?: return null
         val imageFiles = folder.listFiles().filter { it.isFile && it.isImageFile() }
-        if (imageFiles.isEmpty()) return null
+        if (imageFiles.isEmpty()) {
+            sidecarArtworkCache[cacheKey] = null
+            return null
+        }
 
         val preferredMatch =
             imageFiles.firstOrNull { file ->
                 file.name.normalized()?.lowercase(Locale.US) in PREFERRED_ARTWORK_FILE_NAMES
             }
         if (preferredMatch != null) {
-            return preferredMatch.uri.toString()
+            return preferredMatch.uri.toString().also { sidecarArtworkCache[cacheKey] = it }
         }
 
-        return imageFiles.singleOrNull()?.uri?.toString()
+        return imageFiles
+            .singleOrNull()
+            ?.uri
+            ?.toString()
+            .also { sidecarArtworkCache[cacheKey] = it }
     }
 
     private fun resolveEmbeddedArtworkUri(
         book: MutableBook,
         chapters: List<Chapter>,
         retriever: MediaMetadataRetriever,
+        sourceScanCache: MutableMap<String, SourceScanCacheEntry>,
     ): String? {
         val sourceUri = chapters.singleSourceUriOrNull() ?: return null
+        sourceScanCache[sourceUri]?.cachedEmbeddedArtworkUri?.let { return it }
         val source = sourceUri.toUri()
 
         val embeddedArtwork =
@@ -303,8 +349,39 @@ class AndroidLibraryScanner(
             cacheKey = book.id,
             sourceUri = sourceUri,
             bytes = embeddedArtwork,
-        )?.toUri()?.toString()
+        )?.toUri()?.toString()?.also { cachedUri ->
+            val existingEntry = sourceScanCache[sourceUri]
+            if (existingEntry != null) {
+                sourceScanCache[sourceUri] = existingEntry.copy(cachedEmbeddedArtworkUri = cachedUri)
+            }
+        }
     }
+
+    private fun readMetadata(
+        fileUri: android.net.Uri,
+        retriever: MediaMetadataRetriever,
+    ): ExtractedMetadata =
+        runCatching {
+            retriever.setDataSource(context, fileUri)
+            ExtractedMetadata(
+                title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE).normalized(),
+                author = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_AUTHOR).normalized(),
+                narrator = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_WRITER).normalized(),
+                album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM).normalized(),
+                genre = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE).normalized(),
+                trackNumber =
+                    retriever
+                        .extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)
+                        ?.substringBefore('/')
+                        ?.toIntOrNull(),
+                durationMs =
+                    retriever
+                        .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                        ?.toLongOrNull() ?: 0L,
+            )
+        }.getOrElse {
+            ExtractedMetadata(durationMs = 0L)
+        }
 
     private fun cacheEmbeddedArtwork(
         cacheKey: String,
@@ -922,6 +999,16 @@ private inline fun <T> withMetadataRetriever(block: (MediaMetadataRetriever) -> 
     }
 }
 
+private inline fun <T> measureTimedValue(
+    onElapsed: (Long) -> Unit,
+    block: () -> T,
+): T {
+    val startedAt = System.currentTimeMillis()
+    return block().also {
+        onElapsed(System.currentTimeMillis() - startedAt)
+    }
+}
+
 private fun chooseMetadata(
     tagValue: String?,
     folderValue: String?,
@@ -978,6 +1065,17 @@ private data class ExtractedMetadata(
     val genre: String? = null,
     val trackNumber: Int? = null,
     val durationMs: Long = 0L,
+)
+
+private data class ScanTimingStats(
+    var metadataReadTimeMs: Long = 0L,
+    var chapterExtractionTimeMs: Long = 0L,
+    var coverResolutionTimeMs: Long = 0L,
+)
+
+private data class SourceScanCacheEntry(
+    val metadata: ExtractedMetadata,
+    val cachedEmbeddedArtworkUri: String? = null,
 )
 
 private data class ParsedBookRow(
