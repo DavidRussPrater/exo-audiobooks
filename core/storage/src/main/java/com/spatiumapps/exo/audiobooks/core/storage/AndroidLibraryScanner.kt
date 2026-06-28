@@ -3,6 +3,7 @@ package com.spatiumapps.exo.audiobooks.core.storage
 import android.content.Context
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
+import android.provider.DocumentsContract
 import android.util.Log
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
@@ -59,27 +60,38 @@ class AndroidLibraryScanner(
                         if (root == null || !root.exists()) {
                             errors.addBounded(ScanError(rootUriString, "Invalid or inaccessible tree URI"), MAX_SCAN_ERRORS)
                             return@forEach
-                        }
+                    }
 
-                        val stack = ArrayDeque<ScanNode>()
-                        stack.add(ScanNode(root, FolderContext(author = null, book = null, bookUri = null)))
+                    val stack = ArrayDeque<ScanNode>()
+                    stack.add(
+                        ScanNode(
+                            file =
+                                TraversalNode(
+                                    uri = root.uri,
+                                    name = root.name,
+                                    mimeType = root.type,
+                                    isDirectory = root.isDirectory,
+                                ),
+                            context = FolderContext(author = null, book = null, bookUri = null),
+                        ),
+                    )
 
-                        while (stack.isNotEmpty()) {
-                            coroutineContext.ensureActive()
-                            val (node, currentFolderContext) = stack.removeLast()
+                    while (stack.isNotEmpty()) {
+                        coroutineContext.ensureActive()
+                        val (node, currentFolderContext) = stack.removeLast()
 
-                            if (node.isDirectory) {
-                                val children =
-                                    runCatching { node.listFiles() }
-                                        .getOrElse { throwable ->
-                                            errors.addBounded(
-                                                ScanError(node.uri.toString(), throwable.message ?: "Failed to list directory"),
-                                                MAX_SCAN_ERRORS,
-                                            )
-                                            emptyArray()
-                                        }
-                                val childrenContext =
-                                    if (currentFolderContext.author == null) {
+                        if (node.isDirectory) {
+                            val children =
+                                runCatching { queryChildNodes(node.uri) }
+                                    .getOrElse { throwable ->
+                                        errors.addBounded(
+                                            ScanError(node.uri.toString(), throwable.message ?: "Failed to list directory"),
+                                            MAX_SCAN_ERRORS,
+                                        )
+                                        emptyList()
+                                    }
+                            val childrenContext =
+                                if (currentFolderContext.author == null) {
                                         FolderContext(author = node.name?.normalized(), book = null, bookUri = null)
                                     } else {
                                         FolderContext(
@@ -202,7 +214,7 @@ class AndroidLibraryScanner(
     }
 
     private fun parseChapter(
-        file: DocumentFile,
+        file: TraversalNode,
         extension: String,
         retriever: MediaMetadataRetriever,
         sourceScanCache: MutableMap<String, SourceScanCacheEntry>,
@@ -307,8 +319,7 @@ class AndroidLibraryScanner(
             return sidecarArtworkCache[cacheKey]
         }
 
-        val folder = documentFileForUri(bookFolderUri) ?: return null
-        val imageFiles = folder.listFiles().filter { it.isFile && it.isImageFile() }
+        val imageFiles = queryChildNodes(bookFolderUri.toUri()).filter { !it.isDirectory && it.isImageFile() }
         if (imageFiles.isEmpty()) {
             sidecarArtworkCache[cacheKey] = null
             return null
@@ -438,10 +449,37 @@ class AndroidLibraryScanner(
             .replace(Regex("[^a-zA-Z0-9._-]"), "_")
             .take(120)
 
-    private fun documentFileForUri(uriString: String?): DocumentFile? {
-        val uri = uriString?.toUri() ?: return null
-        return DocumentFile.fromTreeUri(context, uri)
-            ?: DocumentFile.fromSingleUri(context, uri)
+    private fun queryChildNodes(parentUri: android.net.Uri): List<TraversalNode> {
+        val parentDocumentId = DocumentsContract.getDocumentId(parentUri)
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(parentUri, parentDocumentId)
+        val projection =
+            arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE,
+            )
+
+        return buildList {
+            context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                val documentIdIndex = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val displayNameIndex = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeTypeIndex = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+
+                while (cursor.moveToNext()) {
+                    val documentId = cursor.getString(documentIdIndex)
+                    val displayName = cursor.getString(displayNameIndex)
+                    val mimeType = cursor.getString(mimeTypeIndex)
+                    add(
+                        TraversalNode(
+                            uri = DocumentsContract.buildDocumentUriUsingTree(parentUri, documentId),
+                            name = displayName,
+                            mimeType = mimeType,
+                            isDirectory = mimeType == DocumentsContract.Document.MIME_TYPE_DIR,
+                        ),
+                    )
+                }
+            }
+        }
     }
 
     private fun extractEmbeddedChapterCues(
@@ -972,9 +1010,9 @@ private fun List<Chapter>.singleSourceUriOrNull(): String? {
     return distinctUris.singleOrNull()
 }
 
-private fun DocumentFile.isImageFile(): Boolean {
+private fun TraversalNode.isImageFile(): Boolean {
     val normalizedName = name.normalized()?.lowercase(Locale.US).orEmpty()
-    return type?.startsWith("image/") == true ||
+    return mimeType?.startsWith("image/") == true ||
         normalizedName.endsWith(".jpg") ||
         normalizedName.endsWith(".jpeg") ||
         normalizedName.endsWith(".png") ||
@@ -1041,8 +1079,15 @@ private data class FolderContext(
 )
 
 private data class ScanNode(
-    val file: DocumentFile,
+    val file: TraversalNode,
     val context: FolderContext,
+)
+
+private data class TraversalNode(
+    val uri: android.net.Uri,
+    val name: String?,
+    val mimeType: String?,
+    val isDirectory: Boolean,
 )
 
 private enum class MetadataSource {
