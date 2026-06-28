@@ -47,6 +47,7 @@ class AndroidLibraryScanner(
             val errors = mutableListOf<ScanError>()
             val sourceScanCache = mutableMapOf<String, SourceScanCacheEntry>()
             val sidecarArtworkCache = mutableMapOf<String, String?>()
+            val sidecarArtworkCandidates = mutableMapOf<String, List<TraversalNode>>()
             val timingStats = ScanTimingStats()
             var scannedFileCount = 0
             var skippedFileCount = 0
@@ -60,38 +61,40 @@ class AndroidLibraryScanner(
                         if (root == null || !root.exists()) {
                             errors.addBounded(ScanError(rootUriString, "Invalid or inaccessible tree URI"), MAX_SCAN_ERRORS)
                             return@forEach
-                    }
+                        }
 
-                    val stack = ArrayDeque<ScanNode>()
-                    stack.add(
-                        ScanNode(
-                            file =
-                                TraversalNode(
-                                    uri = root.uri,
-                                    name = root.name,
-                                    mimeType = root.type,
-                                    isDirectory = root.isDirectory,
-                                ),
-                            context = FolderContext(author = null, book = null, bookUri = null),
-                        ),
-                    )
+                        val stack = ArrayDeque<ScanNode>()
+                        stack.add(
+                            ScanNode(
+                                file =
+                                    TraversalNode(
+                                        uri = root.uri,
+                                        name = root.name,
+                                        mimeType = root.type,
+                                        isDirectory = root.isDirectory,
+                                    ),
+                                context = FolderContext(author = null, book = null, bookUri = null),
+                            ),
+                        )
 
-                    while (stack.isNotEmpty()) {
-                        coroutineContext.ensureActive()
-                        val (node, currentFolderContext) = stack.removeLast()
+                        while (stack.isNotEmpty()) {
+                            coroutineContext.ensureActive()
+                            val (node, currentFolderContext) = stack.removeLast()
 
-                        if (node.isDirectory) {
-                            val children =
-                                runCatching { queryChildNodes(node.uri) }
-                                    .getOrElse { throwable ->
-                                        errors.addBounded(
-                                            ScanError(node.uri.toString(), throwable.message ?: "Failed to list directory"),
-                                            MAX_SCAN_ERRORS,
-                                        )
-                                        emptyList()
-                                    }
-                            val childrenContext =
-                                if (currentFolderContext.author == null) {
+                            if (node.isDirectory) {
+                                val children =
+                                    runCatching { queryChildNodes(node.uri) }
+                                        .getOrElse { throwable ->
+                                            errors.addBounded(
+                                                ScanError(node.uri.toString(), throwable.message ?: "Failed to list directory"),
+                                                MAX_SCAN_ERRORS,
+                                            )
+                                            emptyList()
+                                        }
+                                sidecarArtworkCandidates[node.uri.toString()] =
+                                    children.filter { !it.isDirectory && it.isImageFile() }
+                                val childrenContext =
+                                    if (currentFolderContext.author == null) {
                                         FolderContext(author = node.name?.normalized(), book = null, bookUri = null)
                                     } else {
                                         FolderContext(
@@ -169,7 +172,14 @@ class AndroidLibraryScanner(
                                     measureTimedValue(
                                         onElapsed = { timingStats.coverResolutionTimeMs += it },
                                     ) {
-                                        resolveCoverUri(book, sortedChapters, retriever, sourceScanCache, sidecarArtworkCache)
+                                        resolveCoverUri(
+                                            book = book,
+                                            chapters = sortedChapters,
+                                            retriever = retriever,
+                                            sourceScanCache = sourceScanCache,
+                                            sidecarArtworkCache = sidecarArtworkCache,
+                                            sidecarArtworkCandidates = sidecarArtworkCandidates,
+                                        )
                                     },
                                 totalDurationMs = sortedChapters.sumOf { it.durationMs },
                                 chapters = sortedChapters,
@@ -306,20 +316,22 @@ class AndroidLibraryScanner(
         retriever: MediaMetadataRetriever,
         sourceScanCache: MutableMap<String, SourceScanCacheEntry>,
         sidecarArtworkCache: MutableMap<String, String?>,
+        sidecarArtworkCandidates: Map<String, List<TraversalNode>>,
     ): String? =
-        findSidecarArtworkUri(book.bookFolderUri, sidecarArtworkCache)
+        findSidecarArtworkUri(book.bookFolderUri, sidecarArtworkCache, sidecarArtworkCandidates)
             ?: resolveEmbeddedArtworkUri(book, chapters, retriever, sourceScanCache)
 
     private fun findSidecarArtworkUri(
         bookFolderUri: String?,
         sidecarArtworkCache: MutableMap<String, String?>,
+        sidecarArtworkCandidates: Map<String, List<TraversalNode>>,
     ): String? {
         val cacheKey = bookFolderUri ?: return null
         if (sidecarArtworkCache.containsKey(cacheKey)) {
             return sidecarArtworkCache[cacheKey]
         }
 
-        val imageFiles = queryChildNodes(bookFolderUri.toUri()).filter { !it.isDirectory && it.isImageFile() }
+        val imageFiles = sidecarArtworkCandidates[cacheKey].orEmpty()
         if (imageFiles.isEmpty()) {
             sidecarArtworkCache[cacheKey] = null
             return null
