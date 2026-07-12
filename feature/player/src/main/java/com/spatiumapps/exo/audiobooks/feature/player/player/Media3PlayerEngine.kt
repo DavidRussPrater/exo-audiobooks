@@ -194,6 +194,13 @@ class Media3PlayerEngine
             }
         }
 
+        override fun setPlaybackSpeed(speed: Float) {
+            runOnPlayerThread {
+                player.setPlaybackSpeed(speed)
+                emitSnapshot()
+            }
+        }
+
         override fun seekBy(deltaMs: Long) {
             runOnPlayerThread {
                 val shouldResumePlayback = player.isPlaying || player.playWhenReady
@@ -449,6 +456,7 @@ class Media3PlayerEngine
             runCatching {
                 val serviceClass = Class.forName(PLAYBACK_SERVICE_CLASS_NAME)
                 val runningField = serviceClass.getDeclaredField("isRunning")
+                runningField.isAccessible = true
                 runningField.getBoolean(null)
             }.getOrDefault(false)
 

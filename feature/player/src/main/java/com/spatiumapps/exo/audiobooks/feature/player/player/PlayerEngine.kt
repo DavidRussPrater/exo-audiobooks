@@ -19,6 +19,8 @@ interface PlayerEngine {
 
     fun pause()
 
+    fun setPlaybackSpeed(speed: Float)
+
     fun seekBy(deltaMs: Long)
 
     fun seekToChapter(
