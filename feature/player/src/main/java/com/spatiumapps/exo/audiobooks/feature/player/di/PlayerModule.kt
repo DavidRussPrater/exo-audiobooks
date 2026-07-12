@@ -4,8 +4,6 @@ import android.content.Context
 import androidx.media3.common.C
 import androidx.media3.exoplayer.ExoPlayer
 import com.spatiumapps.exo.audiobooks.feature.player.player.Media3PlayerEngine
-import com.spatiumapps.exo.audiobooks.feature.player.player.MediaSessionPlaybackController
-import com.spatiumapps.exo.audiobooks.feature.player.player.PlaybackController
 import com.spatiumapps.exo.audiobooks.feature.player.player.PlayerEngine
 import dagger.Binds
 import dagger.Module
@@ -21,10 +19,6 @@ abstract class PlayerModule {
     @Binds
     @Singleton
     abstract fun bindPlayerEngine(impl: Media3PlayerEngine): PlayerEngine
-
-    @Binds
-    @Singleton
-    abstract fun bindPlaybackController(impl: MediaSessionPlaybackController): PlaybackController
 
     companion object {
         @Provides
