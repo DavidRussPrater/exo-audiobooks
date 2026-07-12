@@ -33,6 +33,12 @@ interface AudiobookDao {
     @Query("DELETE FROM audiobooks WHERE id NOT IN (:existingIds)")
     suspend fun deleteMissingByIds(existingIds: List<String>)
 
+    @Query("DELETE FROM audiobooks WHERE id NOT IN (:scannedIds) AND id LIKE :rootPattern")
+    suspend fun deleteMissingInRoots(scannedIds: List<String>, rootPattern: String)
+
+    @Query("DELETE FROM audiobooks WHERE id LIKE :rootPattern")
+    suspend fun deleteByRoot(rootPattern: String)
+
     @Query("DELETE FROM audiobooks")
     suspend fun clearAll()
 }
