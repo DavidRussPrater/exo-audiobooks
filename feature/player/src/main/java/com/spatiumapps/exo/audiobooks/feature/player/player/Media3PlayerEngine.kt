@@ -494,9 +494,7 @@ class Media3PlayerEngine
         private fun syncCurrentMediaMetadata(currentChapter: Chapter?) {
             if (playbackMode != PlaybackMode.SingleSource) return
             if (currentChapter?.id == lastSyncedChapterId) return
-            // Updating the lone MediaItem during active M4B playback can interrupt chapter seeks.
-            // Keep chapter skipping reliable first; we can revisit live notification chapter sync later.
-            if (player.isPlaying || player.playWhenReady) return
+
             val currentMediaItem = player.currentMediaItem ?: return
             val currentMediaItemIndex = player.currentMediaItemIndex.coerceAtLeast(0)
             val updatedMetadata =
