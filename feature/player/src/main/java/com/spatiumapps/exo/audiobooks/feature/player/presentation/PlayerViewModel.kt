@@ -9,7 +9,6 @@ import com.spatiumapps.exo.audiobooks.core.model.Chapter
 import com.spatiumapps.exo.audiobooks.core.model.ListeningProgress
 import com.spatiumapps.exo.audiobooks.core.preferences.model.UserPreferences
 import com.spatiumapps.exo.audiobooks.core.preferences.repository.UserPreferencesRepository
-import com.spatiumapps.exo.audiobooks.feature.player.player.PlaybackController
 import com.spatiumapps.exo.audiobooks.feature.player.player.PlayerEngine
 import com.spatiumapps.exo.audiobooks.feature.player.player.shouldSeekToPreviousChapter
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -36,7 +35,6 @@ class PlayerViewModel
     constructor(
         private val libraryRepository: LibraryRepository,
         private val userPreferencesRepository: UserPreferencesRepository,
-        private val playbackController: PlaybackController,
         private val playerEngine: PlayerEngine,
     ) : ViewModel() {
         private var loadedAudiobookId: String? = null
@@ -181,7 +179,7 @@ class PlayerViewModel
                             }
                         }
                         if (_uiState.value.playbackSpeed != effectivePlaybackPreferences.playbackSpeed) {
-                            playbackController.setPlaybackSpeed(effectivePlaybackPreferences.playbackSpeed)
+                            playerEngine.setPlaybackSpeed(effectivePlaybackPreferences.playbackSpeed)
                         }
                         _uiState.update {
                             it.copy(
@@ -210,18 +208,10 @@ class PlayerViewModel
 
             viewModelScope.launch {
                 var wasPlaying = false
-                combine(
-                    playbackController.state,
-                    playerEngine.snapshot,
-                ) { controllerState, engineSnapshot ->
-                    controllerState to engineSnapshot
-                }.collect { (controllerState, engineSnapshot) ->
-                    if (!controllerState.isConnected && controllerState.error == null) {
-                        return@collect
-                    }
+                playerEngine.snapshot.collect { engineSnapshot ->
                     val currentChapter =
                         loadedChapters.firstOrNull { it.id == engineSnapshot.currentChapterId }
-                    val isNowPlaying = controllerState.isPlaying
+                    val isNowPlaying = engineSnapshot.isPlaying
                     _uiState.update {
                         it.copy(
                             currentChapterId = engineSnapshot.currentChapterId ?: it.currentChapterId,
@@ -231,9 +221,8 @@ class PlayerViewModel
                                 engineSnapshot.durationMs.takeIf { value -> value > 0L }
                                     ?: it.durationMs,
                             isPlaying = isNowPlaying,
-                            playbackSpeed = controllerState.playbackSpeed,
-                            isLoading = if (controllerState.error != null) false else it.isLoading,
-                            error = controllerState.error,
+                            isLoading = if (engineSnapshot.error != null) false else it.isLoading,
+                            error = engineSnapshot.error,
                         )
                     }
                     if (wasPlaying && !isNowPlaying) {
@@ -295,9 +284,9 @@ class PlayerViewModel
 
         fun onTogglePlayPause() {
             if (_uiState.value.isPlaying) {
-                playbackController.pause()
+                playerEngine.pause()
             } else {
-                playbackController.play()
+                playerEngine.play()
             }
         }
 
