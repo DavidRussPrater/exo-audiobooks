@@ -14,6 +14,7 @@ import com.spatiumapps.exo.audiobooks.feature.player.player.PlayerSnapshot
 import com.spatiumapps.exo.audiobooks.feature.player.player.shouldSeekToPreviousChapter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,7 +29,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.milliseconds
 
 @HiltViewModel
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -137,7 +140,7 @@ class PlayerViewModel
                     if (state.audiobookId != null && state.isPlaying) {
                         persistCurrentProgress()
                     }
-                    delay(PROGRESS_SAVE_INTERVAL_MS)
+                    delay(PROGRESS_SAVE_INTERVAL_MS.milliseconds)
                 }
             }
         }
@@ -336,22 +339,30 @@ class PlayerViewModel
             }
         }
 
+        override fun onCleared() {
+            persistCurrentProgress()
+            super.onCleared()
+        }
+
         private fun persistCurrentProgress() {
             val state = _uiState.value
             val audiobookId = state.audiobookId ?: return
             val chapterStartPositionMs =
                 loadedChapters.firstOrNull { it.id == state.currentChapterId }?.startPositionMs ?: 0L
+
             viewModelScope.launch {
-                libraryRepository.saveProgress(
-                    progress =
-                        ListeningProgress(
-                            audiobookId = audiobookId,
-                            chapterId = state.currentChapterId,
-                            positionMs = chapterStartPositionMs + state.positionMs,
-                            updatedAtEpochMs = System.currentTimeMillis(),
-                        ),
-                    playbackSpeed = state.playbackSpeed,
-                )
+                withContext(NonCancellable) {
+                    libraryRepository.saveProgress(
+                        progress =
+                            ListeningProgress(
+                                audiobookId = audiobookId,
+                                chapterId = state.currentChapterId,
+                                positionMs = chapterStartPositionMs + state.positionMs,
+                                updatedAtEpochMs = System.currentTimeMillis(),
+                            ),
+                        playbackSpeed = state.playbackSpeed,
+                    )
+                }
             }
         }
 
