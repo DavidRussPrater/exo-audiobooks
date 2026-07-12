@@ -80,12 +80,6 @@ class PlayerViewModel
         private val _uiState = MutableStateFlow(PlayerUiState(isLoading = true))
         val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
 
-        init {
-            observeAudiobookSession()
-            observePlayerEngine()
-            startAutoSaveProgress()
-        }
-
         private val audiobookIdToPlay: Flow<String?> =
             combine(
                 selectedAudiobookId,
@@ -110,6 +104,12 @@ class PlayerViewModel
                     }
                 }
             }
+
+        init {
+            observeAudiobookSession()
+            observePlayerEngine()
+            startAutoSaveProgress()
+        }
 
         private fun observeAudiobookSession() {
             viewModelScope.launch {
