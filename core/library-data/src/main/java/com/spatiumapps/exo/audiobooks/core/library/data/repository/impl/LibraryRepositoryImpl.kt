@@ -47,7 +47,7 @@ class LibraryRepositoryImpl(
                 ),
             )
 
-        persistScanResult(scanResult)
+        persistScanResult(scanResult, roots)
         updateRootsScanTimestamp(roots)
         return scanResult
     }
@@ -178,7 +178,10 @@ class LibraryRepositoryImpl(
         libraryRootDao.deleteByRootUri(rootUri)
     }
 
-    private suspend fun persistScanResult(scanResult: ScanResult) {
+    private suspend fun persistScanResult(
+        scanResult: ScanResult,
+        roots: List<String>,
+    ) {
         val now = System.currentTimeMillis()
         val audiobookEntities =
             scanResult.books.map { book ->
@@ -218,6 +221,8 @@ class LibraryRepositoryImpl(
         database.withTransaction {
             audiobookDao.upsertAll(audiobookEntities)
             chapterDao.upsertAll(chapterEntities)
+
+            // 1. Clean up chapters for the books we actually found (remove missing chapters)
             if (scannedBookIds.isNotEmpty()) {
                 if (scannedChapterIds.isEmpty()) {
                     chapterDao.deleteByAudiobooks(scannedBookIds)
@@ -225,10 +230,15 @@ class LibraryRepositoryImpl(
                     chapterDao.deleteMissingForAudiobooks(scannedBookIds, scannedChapterIds)
                 }
             }
-            if (scannedBookIds.isEmpty()) {
-                audiobookDao.clearAll()
-            } else {
-                audiobookDao.deleteMissingByIds(scannedBookIds)
+
+            // 2. Clean up books only within the roots being scanned
+            roots.forEach { root ->
+                val rootPattern = if (root.endsWith("/")) root else "$root/"
+                if (scannedBookIds.isEmpty()) {
+                    audiobookDao.deleteByRoot("$rootPattern%")
+                } else {
+                    audiobookDao.deleteMissingInRoots(scannedBookIds, "$rootPattern%")
+                }
             }
         }
     }

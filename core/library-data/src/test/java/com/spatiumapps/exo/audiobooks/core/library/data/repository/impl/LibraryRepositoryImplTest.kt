@@ -149,7 +149,7 @@ class LibraryRepositoryImplTest {
                     books =
                         listOf(
                             book(
-                                id = "book-1",
+                                id = "content://root/a/book-1",
                                 title = "Book One",
                                 chapters = listOf(chapter("chapter-1")),
                             ),
@@ -166,14 +166,55 @@ class LibraryRepositoryImplTest {
         }
 
     @Test
-    fun `scanAndPersist with empty roots clears library without crashing`() =
+    fun `scanAndPersist only removes books within scanned roots`() =
+        runBlocking {
+            // Seed books in two different roots
+            fakeScanner.nextResult =
+                scanResult(
+                    books =
+                        listOf(
+                            book(
+                                id = "content://root/a/book-1",
+                                title = "Book One",
+                                chapters = listOf(chapter("chapter-1")),
+                            ),
+                        ),
+                )
+            repository.scanAndPersist(listOf("content://root/a"))
+
+            fakeScanner.nextResult =
+                scanResult(
+                    books =
+                        listOf(
+                            book(
+                                id = "content://root/b/book-2",
+                                title = "Book Two",
+                                chapters = listOf(chapter("chapter-2")),
+                            ),
+                        ),
+                )
+            repository.scanAndPersist(listOf("content://root/b"))
+
+            assertEquals(2, repository.observeLibrary().first().size)
+
+            // Scan root/a again, but this time it's empty
+            fakeScanner.nextResult = scanResult(books = emptyList())
+            repository.scanAndPersist(listOf("content://root/a"))
+
+            val remaining = repository.observeLibrary().first()
+            assertEquals(1, remaining.size)
+            assertEquals("Book Two", remaining.first().title)
+        }
+
+    @Test
+    fun `scanAndPersist with empty roots preserves library`() =
         runBlocking {
             fakeScanner.nextResult =
                 scanResult(
                     books =
                         listOf(
                             book(
-                                id = "book-1",
+                                id = "content://root/a/book-1",
                                 title = "Book One",
                                 chapters = listOf(chapter("chapter-1")),
                             ),
@@ -182,11 +223,12 @@ class LibraryRepositoryImplTest {
             repository.scanAndPersist(listOf("content://root/a"))
             assertEquals(1, repository.observeLibrary().first().size)
 
+            // Scanning with empty roots list should do nothing to the database
             fakeScanner.nextResult = scanResult(books = emptyList())
             val result = repository.scanAndPersist(emptyList())
 
             assertEquals(0, result.books.size)
-            assertEquals(0, repository.observeLibrary().first().size)
+            assertEquals(1, repository.observeLibrary().first().size)
         }
 
     @Test
