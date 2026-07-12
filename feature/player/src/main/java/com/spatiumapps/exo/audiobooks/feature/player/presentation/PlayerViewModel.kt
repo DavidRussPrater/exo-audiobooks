@@ -10,10 +10,12 @@ import com.spatiumapps.exo.audiobooks.core.model.ListeningProgress
 import com.spatiumapps.exo.audiobooks.core.preferences.model.UserPreferences
 import com.spatiumapps.exo.audiobooks.core.preferences.repository.UserPreferencesRepository
 import com.spatiumapps.exo.audiobooks.feature.player.player.PlayerEngine
+import com.spatiumapps.exo.audiobooks.feature.player.player.PlayerSnapshot
 import com.spatiumapps.exo.audiobooks.feature.player.player.shouldSeekToPreviousChapter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -79,168 +81,186 @@ class PlayerViewModel
         val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
 
         init {
-            viewModelScope.launch {
-                selectedAudiobookId
-                    .combine(preferredSavedAudiobookId) { selected, saved ->
-                        selected to saved
-                    }.combine(fallbackRecentAudiobookId) { (selected, saved), recent ->
-                        resolvePreferredAudiobookId(
-                            selectedAudiobookId = selected,
-                            savedAudiobookId = saved,
-                            recentAudiobookId = recent,
-                        )
-                    }.distinctUntilChanged()
-                    .flatMapLatest { audiobookId ->
-                        if (audiobookId == null) {
-                            kotlinx.coroutines.flow.flowOf(BookSessionState())
-                        } else {
-                            combine(
-                                libraryRepository.observeAudiobookDetails(audiobookId),
-                                libraryRepository.observeProgress(audiobookId),
-                                libraryRepository.observeAudiobookPlaybackPreferences(audiobookId),
-                                userPreferences,
-                            ) { book, progress, audiobookPlaybackPreferences, globalPreferences ->
-                                BookSessionState(
-                                    book = book,
-                                    progress = progress,
-                                    audiobookPlaybackPreferences = audiobookPlaybackPreferences,
-                                    globalPreferences = globalPreferences,
-                                )
-                            }
-                        }
-                    }.collect { sessionState ->
-                        val book = sessionState.book
-                        val progress = sessionState.progress
-                        if (book == null) {
-                            loadedAudiobookId = null
-                            loadedChapters = emptyList()
-                            _uiState.update {
-                                it.copy(
-                                    audiobookId = null,
-                                    title = "",
-                                    author = "",
-                                    coverArtUri = null,
-                                    currentChapterId = null,
-                                    chapterTitle = "",
-                                    chapterCount = 0,
-                                    positionMs = 0L,
-                                    durationMs = 0L,
-                                    isPlaying = false,
-                                    isLoading = false,
-                                    error = "No audiobooks yet. Import one from Library.",
-                                )
-                            }
-                            return@collect
-                        }
+            observeAudiobookSession()
+            observePlayerEngine()
+            startAutoSaveProgress()
+        }
 
-                        val effectivePlaybackPreferences =
-                            resolveEffectivePlaybackPreferences(
-                                globalPreferences = sessionState.globalPreferences,
-                                audiobookPlaybackPreferences = sessionState.audiobookPlaybackPreferences,
-                            )
+        private val audiobookIdToPlay: Flow<String?> =
+            combine(
+                selectedAudiobookId,
+                preferredSavedAudiobookId,
+                fallbackRecentAudiobookId,
+            ) { selected, saved, recent ->
+                resolvePreferredAudiobookId(selected, saved, recent)
+            }.distinctUntilChanged()
 
-                        val didChangeBook = loadedAudiobookId != book.id
-                        val shouldReloadPlayer =
-                            didChangeBook || loadedChapters != book.chapters
-                        val resumeAbsolutePositionMs =
-                            if (loadedAudiobookId == book.id && loadedChapters != book.chapters) {
-                                currentAbsolutePositionMs()
-                            } else {
-                                progress?.positionMs ?: 0L
-                            }
-                        val resumeChapter =
-                            resolveResumeChapter(
-                                chapters = book.chapters,
-                                progressChapterId = progress?.chapterId,
-                                absolutePositionMs = resumeAbsolutePositionMs,
-                            )
-                        val restoredChapterPositionMs =
-                            (
-                                resumeAbsolutePositionMs - (
-                                    resumeChapter?.startPositionMs
-                                        ?: 0L
-                                )
-                            ).coerceAtLeast(0L)
-                        if (shouldReloadPlayer) {
-                            playerEngine.load(
-                                audiobookTitle = book.title,
-                                audiobookAuthor = book.author,
-                                coverArtUri = book.coverUri,
-                                chapters = book.chapters,
-                                startChapterId = resumeChapter?.id,
-                                startPositionMs = restoredChapterPositionMs,
-                            )
-                            loadedAudiobookId = book.id
-                            loadedChapters = book.chapters
-                        }
-                        if (didChangeBook) {
-                            if (userPreferences.value.rememberLastPlayedBook) {
-                                userPreferencesRepository.updateLastPlayedAudiobookId(book.id)
-                            }
-                        }
-                        if (_uiState.value.playbackSpeed != effectivePlaybackPreferences.playbackSpeed) {
-                            playerEngine.setPlaybackSpeed(effectivePlaybackPreferences.playbackSpeed)
-                        }
-                        _uiState.update {
-                            it.copy(
-                                audiobookId = book.id,
-                                title = book.title,
-                                author = book.author.orEmpty(),
-                                coverArtUri = book.coverUri,
-                                currentChapterId = resumeChapter?.id,
-                                chapterTitle = resumeChapter?.title.orEmpty(),
-                                chapterCount = book.chapters.size,
-                                // While actively playing, trust the live engine snapshot to avoid UI snapping.
-                                positionMs = if (it.isPlaying) it.positionMs else restoredChapterPositionMs,
-                                // Player UI seekbar is chapter-based, so keep duration chapter-scoped.
-                                durationMs = resumeChapter?.durationMs ?: 0L,
-                                globalPlaybackSpeed = sessionState.globalPreferences.playbackSpeed,
-                                seekBackIncrementMs = effectivePlaybackPreferences.seekBackIncrementMs,
-                                seekForwardIncrementMs = effectivePlaybackPreferences.seekForwardIncrementMs,
-                                previousChapterThresholdMs = effectivePlaybackPreferences.previousChapterThresholdMs,
-                                isPlaybackSpeedOverriddenForBook = sessionState.audiobookPlaybackPreferences?.playbackSpeed != null,
-                                isLoading = false,
-                                error = null,
-                            )
-                        }
+        private val sessionStateFlow: Flow<BookSessionState> =
+            audiobookIdToPlay.flatMapLatest { audiobookId ->
+                if (audiobookId == null) {
+                    kotlinx.coroutines.flow.flowOf(BookSessionState())
+                } else {
+                    combine(
+                        libraryRepository.observeAudiobookDetails(audiobookId),
+                        libraryRepository.observeProgress(audiobookId),
+                        libraryRepository.observeAudiobookPlaybackPreferences(audiobookId),
+                        userPreferences,
+                    ) { book, progress, preferences, global ->
+                        BookSessionState(book, progress, preferences, global)
                     }
-            }
-
-            viewModelScope.launch {
-                var wasPlaying = false
-                playerEngine.snapshot.collect { engineSnapshot ->
-                    val currentChapter =
-                        loadedChapters.firstOrNull { it.id == engineSnapshot.currentChapterId }
-                    val isNowPlaying = engineSnapshot.isPlaying
-                    _uiState.update {
-                        it.copy(
-                            currentChapterId = engineSnapshot.currentChapterId ?: it.currentChapterId,
-                            chapterTitle = currentChapter?.title ?: it.chapterTitle,
-                            positionMs = engineSnapshot.positionMs,
-                            durationMs =
-                                engineSnapshot.durationMs.takeIf { value -> value > 0L }
-                                    ?: it.durationMs,
-                            isPlaying = isNowPlaying,
-                            isLoading = if (engineSnapshot.error != null) false else it.isLoading,
-                            error = engineSnapshot.error,
-                        )
-                    }
-                    if (wasPlaying && !isNowPlaying) {
-                        persistCurrentProgress()
-                    }
-                    wasPlaying = isNowPlaying
                 }
             }
 
+        private fun observeAudiobookSession() {
+            viewModelScope.launch {
+                sessionStateFlow.collect { handleSessionStateChange(it) }
+            }
+        }
+
+        private fun observePlayerEngine() {
+            viewModelScope.launch {
+                var wasPlaying = false
+                playerEngine.snapshot.collect { engineSnapshot ->
+                    updateUiStateFromEngine(engineSnapshot)
+                    if (wasPlaying && !engineSnapshot.isPlaying) {
+                        persistCurrentProgress()
+                    }
+                    wasPlaying = engineSnapshot.isPlaying
+                }
+            }
+        }
+
+        private fun startAutoSaveProgress() {
             viewModelScope.launch {
                 while (isActive) {
                     val state = _uiState.value
-                    val audiobookId = state.audiobookId
-                    if (audiobookId != null && state.isPlaying) {
+                    if (state.audiobookId != null && state.isPlaying) {
                         persistCurrentProgress()
                     }
                     delay(PROGRESS_SAVE_INTERVAL_MS)
                 }
+            }
+        }
+
+        private fun handleSessionStateChange(sessionState: BookSessionState) {
+            val book = sessionState.book
+            val progress = sessionState.progress
+            if (book == null) {
+                handleEmptySession()
+                return
+            }
+
+            val effectivePreferences =
+                resolveEffectivePlaybackPreferences(
+                    globalPreferences = sessionState.globalPreferences,
+                    audiobookPlaybackPreferences = sessionState.audiobookPlaybackPreferences,
+                )
+
+            val didChangeBook = loadedAudiobookId != book.id
+            val shouldReloadPlayer = didChangeBook || loadedChapters != book.chapters
+            val resumeAbsolutePositionMs =
+                if (loadedAudiobookId == book.id && loadedChapters != book.chapters) {
+                    currentAbsolutePositionMs()
+                } else {
+                    progress?.positionMs ?: 0L
+                }
+            val resumeChapter =
+                resolveResumeChapter(
+                    chapters = book.chapters,
+                    progressChapterId = progress?.chapterId,
+                    absolutePositionMs = resumeAbsolutePositionMs,
+                )
+            val restoredChapterPositionMs =
+                (resumeAbsolutePositionMs - (resumeChapter?.startPositionMs ?: 0L)).coerceAtLeast(0L)
+
+            if (shouldReloadPlayer) {
+                playerEngine.load(
+                    audiobookTitle = book.title,
+                    audiobookAuthor = book.author,
+                    coverArtUri = book.coverUri,
+                    chapters = book.chapters,
+                    startChapterId = resumeChapter?.id,
+                    startPositionMs = restoredChapterPositionMs,
+                )
+                loadedAudiobookId = book.id
+                loadedChapters = book.chapters
+            }
+
+            if (didChangeBook && userPreferences.value.rememberLastPlayedBook) {
+                viewModelScope.launch {
+                    userPreferencesRepository.updateLastPlayedAudiobookId(book.id)
+                }
+            }
+
+            if (_uiState.value.playbackSpeed != effectivePreferences.playbackSpeed) {
+                playerEngine.setPlaybackSpeed(effectivePreferences.playbackSpeed)
+            }
+
+            updateUiStateFromSession(book, resumeChapter, restoredChapterPositionMs, sessionState, effectivePreferences)
+        }
+
+        private fun handleEmptySession() {
+            loadedAudiobookId = null
+            loadedChapters = emptyList()
+            _uiState.update {
+                it.copy(
+                    audiobookId = null,
+                    title = "",
+                    author = "",
+                    coverArtUri = null,
+                    currentChapterId = null,
+                    chapterTitle = "",
+                    chapterCount = 0,
+                    positionMs = 0L,
+                    durationMs = 0L,
+                    isPlaying = false,
+                    isLoading = false,
+                    error = "No audiobooks yet. Import one from Library.",
+                )
+            }
+        }
+
+        private fun updateUiStateFromEngine(engineSnapshot: PlayerSnapshot) {
+            val currentChapter = loadedChapters.firstOrNull { it.id == engineSnapshot.currentChapterId }
+            _uiState.update {
+                it.copy(
+                    currentChapterId = engineSnapshot.currentChapterId ?: it.currentChapterId,
+                    chapterTitle = currentChapter?.title ?: it.chapterTitle,
+                    positionMs = engineSnapshot.positionMs,
+                    durationMs = engineSnapshot.durationMs.takeIf { d -> d > 0L } ?: it.durationMs,
+                    isPlaying = engineSnapshot.isPlaying,
+                    isLoading = if (engineSnapshot.error != null) false else it.isLoading,
+                    error = engineSnapshot.error,
+                )
+            }
+        }
+
+        private fun updateUiStateFromSession(
+            book: Audiobook,
+            resumeChapter: Chapter?,
+            restoredChapterPositionMs: Long,
+            sessionState: BookSessionState,
+            effectivePreferences: EffectivePlaybackPreferences,
+        ) {
+            _uiState.update {
+                it.copy(
+                    audiobookId = book.id,
+                    title = book.title,
+                    author = book.author.orEmpty(),
+                    coverArtUri = book.coverUri,
+                    currentChapterId = resumeChapter?.id,
+                    chapterTitle = resumeChapter?.title.orEmpty(),
+                    chapterCount = book.chapters.size,
+                    positionMs = if (it.isPlaying) it.positionMs else restoredChapterPositionMs,
+                    durationMs = resumeChapter?.durationMs ?: 0L,
+                    globalPlaybackSpeed = sessionState.globalPreferences.playbackSpeed,
+                    seekBackIncrementMs = effectivePreferences.seekBackIncrementMs,
+                    seekForwardIncrementMs = effectivePreferences.seekForwardIncrementMs,
+                    previousChapterThresholdMs = effectivePreferences.previousChapterThresholdMs,
+                    isPlaybackSpeedOverriddenForBook = sessionState.audiobookPlaybackPreferences?.playbackSpeed != null,
+                    isLoading = false,
+                    error = null,
+                )
             }
         }
 
