@@ -1,5 +1,6 @@
 package com.spatiumapps.exo.audiobooks.feature.player.player
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Handler
@@ -12,6 +13,8 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
 import com.spatiumapps.exo.audiobooks.core.model.Chapter
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +36,8 @@ class Media3PlayerEngine
         private val positionUpdateIntervalMs = 250L
         private var isPositionTickerRunning = false
         private var isReleased = false
+        private var mediaController: MediaController? = null
+
         private val positionTicker =
             object : Runnable {
                 override fun run() {
@@ -180,6 +185,7 @@ class Media3PlayerEngine
             runOnPlayerThread {
                 player.playWhenReady = true
                 ensurePlaybackServiceStartedIfNeeded()
+                connectMediaControllerIfNeeded()
                 player.play()
                 emitSnapshot()
                 syncPositionTicker()
@@ -344,6 +350,8 @@ class Media3PlayerEngine
         override fun release() {
             runOnPlayerThread {
                 isReleased = true
+                mediaController?.release()
+                mediaController = null
                 player.removeListener(playerListener)
                 playerHandler.removeCallbacks(positionTicker)
                 isPositionTickerRunning = false
@@ -459,6 +467,25 @@ class Media3PlayerEngine
                 runningField.isAccessible = true
                 runningField.getBoolean(null)
             }.getOrDefault(false)
+
+        private fun connectMediaControllerIfNeeded() {
+            if (mediaController != null) return
+            val sessionToken =
+                SessionToken(
+                    appContext,
+                    ComponentName(appContext.packageName, PLAYBACK_SERVICE_CLASS_NAME),
+                )
+            val controllerFuture =
+                MediaController.Builder(appContext, sessionToken).buildAsync()
+            controllerFuture.addListener(
+                {
+                    runCatching {
+                        mediaController = controllerFuture.get()
+                    }
+                },
+                ContextCompat.getMainExecutor(appContext),
+            )
+        }
 
         private fun syncPositionTicker() {
             if (isReleased) return
