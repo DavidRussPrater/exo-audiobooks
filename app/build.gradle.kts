@@ -11,12 +11,12 @@ plugins {
 
 extensions.configure<ApplicationExtension> {
     namespace = "com.spatiumapps.exo.audiobooks"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.spatiumapps.exo.audiobooks"
         minSdk = 31
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 1
         versionName = "1.0"
 
@@ -72,6 +72,10 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.session)
+    implementation(libs.androidx.ui.tooling.preview)
+
+    // REQUIRED for the IDE to render the preview (Fixes the ClassNotFoundException)
+    debugImplementation(libs.androidx.ui.tooling)
 
     // Hilt
     implementation(libs.hilt.android)

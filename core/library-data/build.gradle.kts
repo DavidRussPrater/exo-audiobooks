@@ -6,7 +6,7 @@ plugins {
 
 extensions.configure<LibraryExtension> {
     namespace = "com.spatiumapps.exo.audiobooks.core.library.data"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         minSdk = 31

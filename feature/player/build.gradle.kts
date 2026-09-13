@@ -10,7 +10,7 @@ plugins {
 
 extensions.configure<LibraryExtension> {
     namespace = "com.spatiumapps.exo.audiobooks.feature.player"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         minSdk = 31
@@ -47,6 +47,8 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.session)
+    implementation(libs.androidx.ui.tooling.preview)
+    debugImplementation(libs.androidx.ui.tooling)
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
