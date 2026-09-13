@@ -7,4 +7,24 @@
     <string name="remove_folder">Remove Folder</string>
     <string name="detected_books">Detected books</string>
     <string name="unknown_author">Unknown author</string>
+    <string name="exo_audiobooks">EXO AUDIOBOOKS</string>
+    <string name="audiobooks">Audiobooks</string>
+    <string name="title_sort">Title</string>
+    <string name="author_sort">Author</string>
+    <string name="sorted_alphabetically">SORTED ALPHABETICALLY (A–Z)</string>
+    <string name="sort_range_summary">A–W • 9 Audiobooks</string>
+    <string name="now_resuming">NOW RESUMING</string>
+    <string name="one_title">1 title</string>
+    <string name="three_titles">3 titles</string>
+    <string name="downloaded">Downloaded</string>
+    <string name="not_started">Not started</string>
+    <string name="queued_next">Queued next</string>
+    <string name="player_nav">Player</string>
+    <string name="settings_nav">Settings</string>
+    <string name="search_description">Search</string>
+    <string name="profile_description">Profile</string>
+    <string name="filter_description">Filter</string>
+    <string name="play_description">Play</string>
+    <string name="pause_description">Pause</string>
+    <string name="replay_30_description">Replay 30 seconds</string>
 </resources>
