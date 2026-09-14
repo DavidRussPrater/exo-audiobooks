@@ -38,6 +38,8 @@
     <string name="status_finished">Finished</string>
     <string name="unknown_narrator">Unknown narrator</string>
     <string name="percent_completed">%1$d%% completed</string>
+    <string name="playback_time_summary">%1$s / %2$s</string>
+    <string name="playback_time_unknown_total">%1$s / --</string>
     <string name="narrated_by">%1$s • Narrated by %2$s</string>
     <string name="chapter_number">Ch. %1$d</string>
     <string name="duration_hours_minutes">%1$dh %2$dm</string>

@@ -511,14 +511,14 @@ private fun AudiobooksTitleRow(
 
             SortOptionChip(
                 label = stringResource(R.string.author_sort),
-                iconRes = R.drawable.ic_person,
+                iconRes = R.drawable.ic_author_sort_az,
                 isSelected = selectedSortMode == LibrarySortMode.AUTHOR_LETTER,
                 onClick = { onSortModeChange(LibrarySortMode.AUTHOR_LETTER) },
             )
 
             SortOptionChip(
                 label = stringResource(R.string.by_author_sort),
-                iconRes = R.drawable.ic_person,
+                iconRes = R.drawable.ic_author_grouped,
                 isSelected = selectedSortMode == LibrarySortMode.BY_AUTHOR,
                 onClick = { onSortModeChange(LibrarySortMode.BY_AUTHOR) },
             )
@@ -1258,10 +1258,10 @@ private fun processLibraryItems(
             progressPercentage = 1f
         } else if (item.hasProgress) {
             status = AudiobookStatus.STARTED
-            val pct = (item.positionMs.toFloat() / item.totalDurationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
-            val pctInt = (pct * 100).toInt()
+            val pct = calculateProgressPercentage(item.positionMs, item.totalDurationMs)
+            val pctInt = pct?.let { (it * 100).toInt() }
             progressText =
-                if (pctInt > 0) {
+                if (pctInt != null && pctInt > 0) {
                     resources.getString(R.string.percent_completed, pctInt)
                 } else {
                     resources.getString(R.string.status_started)
@@ -1280,13 +1280,54 @@ private fun processLibraryItems(
             title = item.title,
             author = item.author ?: unknownAuthor,
             narrator = item.narrator ?: resources.getString(R.string.unknown_narrator),
-            duration = formatDuration(item.totalDurationMs, resources),
+            duration =
+                if (status == AudiobookStatus.STARTED) {
+                    formatPlaybackTimeSummary(
+                        positionMs = item.positionMs,
+                        durationMs = item.totalDurationMs,
+                        resources = resources,
+                    )
+                } else {
+                    formatDuration(item.totalDurationMs, resources)
+                },
             coverUri = item.coverUri,
             status = status,
             progressText = progressText,
             progressPercentage = progressPercentage,
             isPlaying = false,
         )
+    }
+}
+
+internal fun calculateProgressPercentage(
+    positionMs: Long,
+    durationMs: Long,
+): Float? {
+    if (durationMs <= 0L) return null
+    return (positionMs.coerceAtLeast(0L).toFloat() / durationMs).coerceIn(0f, 1f)
+}
+
+private fun formatPlaybackTimeSummary(
+    positionMs: Long,
+    durationMs: Long,
+    resources: Resources,
+): String {
+    val elapsed = formatCompactTimestamp(positionMs)
+    return if (durationMs > 0L) {
+        resources.getString(R.string.playback_time_summary, elapsed, formatCompactTimestamp(durationMs))
+    } else {
+        resources.getString(R.string.playback_time_unknown_total, elapsed)
+    }
+}
+
+private fun formatCompactTimestamp(positionMs: Long): String {
+    val totalMinutes = positionMs.coerceAtLeast(0L) / (1000L * 60L)
+    val hours = totalMinutes / 60L
+    val minutes = totalMinutes % 60L
+    return if (hours > 0L) {
+        "$hours:${minutes.toString().padStart(2, '0')}"
+    } else {
+        "${minutes}m"
     }
 }
 
