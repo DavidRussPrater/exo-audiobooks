@@ -149,7 +149,7 @@ fun PlayerScreen(
                                     .fillMaxWidth(),
                         ) {
                             PlayerCoverArtwork(
-                                title = uiState.title.ifEmpty { "Stellar Cartography" },
+                                title = uiState.title,
                                 coverArtUri = uiState.coverArtUri,
                                 modifier =
                                     Modifier
@@ -162,7 +162,7 @@ fun PlayerScreen(
 
                         // Metadata Header
                         Text(
-                            text = uiState.title.ifEmpty { "Stellar Cartography" },
+                            text = uiState.title,
                             style =
                                 MaterialTheme.typography.titleLarge.copy(
                                     fontWeight = FontWeight.Bold,
@@ -176,7 +176,7 @@ fun PlayerScreen(
                         Spacer(modifier = Modifier.height(2.dp))
 
                         Text(
-                            text = uiState.author.ifEmpty { "Dr. Elara Vance" },
+                            text = uiState.author,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
@@ -198,7 +198,11 @@ fun PlayerScreen(
                                 Text(
                                     text =
                                         uiState.chapterTitle.ifEmpty {
-                                            if (uiState.chapterCount > 0) "Ch. 1 of ${uiState.chapterCount}" else "Science Fiction"
+                                            if (uiState.chapterCount > 0) {
+                                                stringResource(R.string.chapter_count, uiState.chapterCount)
+                                            } else {
+                                                stringResource(R.string.chapter_unavailable)
+                                            }
                                         },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -208,13 +212,13 @@ fun PlayerScreen(
 
                             val remainingMs = (uiState.durationMs - uiState.positionMs).coerceAtLeast(0L)
                             val remainingText =
-                                if (remainingMs > 0L) {
+                                if (uiState.durationMs > 0L) {
                                     stringResource(
                                         R.string.remaining_format,
-                                        formatDurationHoursMinutes(remainingMs),
+                                        formatDurationHoursMinutes(remainingMs = remainingMs),
                                     )
                                 } else {
-                                    "8h 42m remaining"
+                                    stringResource(R.string.duration_unavailable)
                                 }
 
                             Surface(
@@ -244,6 +248,8 @@ fun PlayerScreen(
                         // Playback Controls Row
                         MainPlaybackControlsRow(
                             isPlaying = uiState.isPlaying,
+                            seekBackwardSeconds = uiState.seekBackIncrementMs / 1_000L,
+                            seekForwardSeconds = uiState.seekForwardIncrementMs / 1_000L,
                             onPreviousChapter = onPreviousChapter,
                             onSeekBackward = onSeekBackward,
                             onTogglePlayPause = onTogglePlayPause,
@@ -292,7 +298,7 @@ private fun PlayerTopBar(
         IconButton(onClick = onBackClick) {
             Icon(
                 painter = painterResource(R.drawable.ic_chevron_left),
-                contentDescription = "Back",
+                contentDescription = stringResource(R.string.back_description),
                 tint = MaterialTheme.colorScheme.onBackground,
             )
         }
@@ -309,7 +315,7 @@ private fun PlayerTopBar(
         IconButton(onClick = onMoreClick) {
             Icon(
                 painter = painterResource(R.drawable.ic_more_vert),
-                contentDescription = "More Options",
+                contentDescription = stringResource(R.string.more_options_description),
                 tint = MaterialTheme.colorScheme.onBackground,
             )
         }
@@ -434,6 +440,8 @@ private fun PlayerScrubber(
 @Composable
 private fun MainPlaybackControlsRow(
     isPlaying: Boolean,
+    seekBackwardSeconds: Long,
+    seekForwardSeconds: Long,
     onPreviousChapter: () -> Unit,
     onSeekBackward: () -> Unit,
     onTogglePlayPause: () -> Unit,
@@ -449,7 +457,7 @@ private fun MainPlaybackControlsRow(
         IconButton(onClick = onPreviousChapter) {
             Icon(
                 painter = painterResource(R.drawable.ic_skip_previous),
-                contentDescription = "Previous Chapter",
+                contentDescription = stringResource(R.string.previous_chapter_description),
                 tint = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.size(24.dp),
             )
@@ -458,7 +466,7 @@ private fun MainPlaybackControlsRow(
         IconButton(onClick = onSeekBackward) {
             Icon(
                 painter = painterResource(R.drawable.ic_replay_10),
-                contentDescription = "Seek Backward 10 Seconds",
+                contentDescription = stringResource(R.string.seek_backward_description, seekBackwardSeconds),
                 tint = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.size(28.dp),
             )
@@ -480,7 +488,10 @@ private fun MainPlaybackControlsRow(
                         painterResource(
                             if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play,
                         ),
-                    contentDescription = if (isPlaying) "Pause" else "Play",
+                    contentDescription =
+                        stringResource(
+                            if (isPlaying) R.string.pause_description else R.string.play_description,
+                        ),
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.size(36.dp),
                 )
@@ -490,7 +501,7 @@ private fun MainPlaybackControlsRow(
         IconButton(onClick = onSeekForward) {
             Icon(
                 painter = painterResource(R.drawable.ic_forward_30),
-                contentDescription = "Seek Forward 30 Seconds",
+                contentDescription = stringResource(R.string.seek_forward_description, seekForwardSeconds),
                 tint = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.size(28.dp),
             )
@@ -499,7 +510,7 @@ private fun MainPlaybackControlsRow(
         IconButton(onClick = onNextChapter) {
             Icon(
                 painter = painterResource(R.drawable.ic_skip_next),
-                contentDescription = "Next Chapter",
+                contentDescription = stringResource(R.string.next_chapter_description),
                 tint = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.size(24.dp),
             )
@@ -535,7 +546,7 @@ private fun QuickControlsBottomBar(
 
             QuickControlButton(
                 iconRes = R.drawable.ic_speed,
-                label = "${playbackSpeed}X",
+                label = stringResource(R.string.playback_speed_short, playbackSpeed),
                 isSelected = true,
                 onClick = onQuickControlsClick,
             )
@@ -582,7 +593,7 @@ private fun QuickControlButton(
         ) {
             Icon(
                 painter = painterResource(iconRes),
-                contentDescription = label,
+                contentDescription = null,
                 tint =
                     if (isSelected) {
                         MaterialTheme.colorScheme.onSecondaryContainer
@@ -713,7 +724,7 @@ private fun QuickControlsBottomSheet(
                     )
                     QuickControlCard(
                         iconRes = R.drawable.ic_speed,
-                        title = "${playbackSpeed}X Speed",
+                        title = stringResource(R.string.playback_speed_label, playbackSpeed),
                         onClick = {
                             val nextSpeed =
                                 when (playbackSpeed) {
@@ -772,7 +783,7 @@ private fun QuickControlCard(
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         painter = painterResource(iconRes),
-                        contentDescription = title,
+                        contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(20.dp),
                     )
@@ -809,11 +820,16 @@ private fun formatTimestamp(ms: Long): String {
     }
 }
 
-private fun formatDurationHoursMinutes(ms: Long): String {
-    val totalMinutes = ms.coerceAtLeast(0L) / (1000L * 60)
+@Composable
+private fun formatDurationHoursMinutes(remainingMs: Long): String {
+    val totalMinutes = remainingMs.coerceAtLeast(0L) / (1000L * 60)
     val hours = totalMinutes / 60
     val minutes = totalMinutes % 60
-    return if (hours > 0) "${hours}h ${minutes}m" else "${minutes}m"
+    return if (hours > 0) {
+        stringResource(R.string.duration_hours_minutes, hours, minutes)
+    } else {
+        stringResource(R.string.duration_minutes, minutes)
+    }
 }
 
 private enum class PlayerScreenState {
