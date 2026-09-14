@@ -84,6 +84,14 @@ class LibraryRepositoryImplTest {
         }
 
     @Test
+    fun `scanAndPersist requests embedded audiobook chapters`() =
+        runBlocking {
+            repository.scanAndPersist(listOf("content://root/a"))
+
+            assertEquals(true, fakeScanner.lastInput?.extractEmbeddedChapters)
+        }
+
+    @Test
     fun `scanAndPersist removes stale chapters for scanned books`() =
         runBlocking {
             fakeScanner.nextResult =
@@ -565,6 +573,10 @@ class LibraryRepositoryImplTest {
 
 private class FakeScanner : LibraryScanner {
     var nextResult: ScanResult = ScanResult(emptyList(), 0, 0, emptyList())
+    var lastInput: ScanInput? = null
 
-    override suspend fun scan(input: ScanInput): ScanResult = nextResult
+    override suspend fun scan(input: ScanInput): ScanResult {
+        lastInput = input
+        return nextResult
+    }
 }

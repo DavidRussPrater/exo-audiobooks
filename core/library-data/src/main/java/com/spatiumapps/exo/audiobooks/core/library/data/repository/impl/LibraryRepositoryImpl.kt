@@ -45,6 +45,7 @@ class LibraryRepositoryImpl(
                 ScanInput(
                     roots = roots,
                     preferConventionalFolders = preferConventionalFolders,
+                    extractEmbeddedChapters = true,
                 ),
             )
 

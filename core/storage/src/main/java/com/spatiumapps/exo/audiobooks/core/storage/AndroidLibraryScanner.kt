@@ -9,6 +9,7 @@ import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.inspector.MediaExtractorCompat
@@ -527,21 +528,29 @@ class AndroidLibraryScanner(
         fileUri: android.net.Uri,
         fileDurationMs: Long,
     ): List<EmbeddedChapterCue> {
-        val timelineCues = extractEmbeddedChapterCuesFromTimeline(fileUri)
-        if (timelineCues.hasUsefulChapterOffsets()) {
-            return completeChapterDurations(timelineCues, fileDurationMs)
+        val chapterListCues = extractEmbeddedChapterCuesFromChapterList(fileUri, fileDurationMs)
+        if (chapterListCues.hasUsefulChapterOffsets()) {
+            Log.d(TAG, "embeddedChapters uri=${fileUri.lastPathSegment} source=chpl count=${chapterListCues.size}")
+            return completeChapterDurations(chapterListCues, fileDurationMs)
         }
 
         val textTrackCues = extractEmbeddedChapterCuesFromTextTrack(fileUri)
         if (textTrackCues.hasUsefulChapterOffsets()) {
+            Log.d(TAG, "embeddedChapters uri=${fileUri.lastPathSegment} source=text count=${textTrackCues.size}")
             return completeChapterDurations(textTrackCues, fileDurationMs)
         }
 
-        val chapterListCues = extractEmbeddedChapterCuesFromChapterList(fileUri, fileDurationMs)
-        if (chapterListCues.hasUsefulChapterOffsets()) {
-            return completeChapterDurations(chapterListCues, fileDurationMs)
+        val timelineCues = extractEmbeddedChapterCuesFromTimeline(fileUri)
+        if (timelineCues.hasUsefulChapterOffsets()) {
+            Log.d(TAG, "embeddedChapters uri=${fileUri.lastPathSegment} source=timeline count=${timelineCues.size}")
+            return completeChapterDurations(timelineCues, fileDurationMs)
         }
 
+        Log.d(
+            TAG,
+            "embeddedChapters uri=${fileUri.lastPathSegment} source=none " +
+                "chpl=${chapterListCues.size} text=${textTrackCues.size} timeline=${timelineCues.size}",
+        )
         return emptyList()
     }
 
@@ -586,13 +595,24 @@ class AndroidLibraryScanner(
     private fun extractEmbeddedChapterCuesFromTextTrack(fileUri: android.net.Uri): List<EmbeddedChapterCue> {
         val assetFileDescriptor = context.contentResolver.openAssetFileDescriptor(fileUri, "r") ?: return emptyList()
         return try {
-            val extractor = MediaExtractorCompat(context)
+            val extractor = android.media.MediaExtractor()
             try {
-                extractor.setDataSource(assetFileDescriptor)
+                extractor.setDataSource(
+                    assetFileDescriptor.fileDescriptor,
+                    assetFileDescriptor.startOffset,
+                    assetFileDescriptor.length,
+                )
                 val chapterTrackIndex =
                     (0 until extractor.getTrackCount())
                         .firstOrNull { trackIndex ->
-                            isChapterTrack(extractor.getTrackFormat(trackIndex))
+                            val trackFormat = extractor.getTrackFormat(trackIndex)
+                            Log.d(
+                                TAG,
+                                "chapterTrack uri=${fileUri.lastPathSegment} index=$trackIndex " +
+                                    "mime=${trackFormat.getString(MediaFormat.KEY_MIME)} " +
+                                    "isChapter=${isChapterTrack(trackFormat)}",
+                            )
+                            isChapterTrack(trackFormat)
                         } ?: return emptyList()
 
                 extractor.selectTrack(chapterTrackIndex)
@@ -725,9 +745,14 @@ internal fun List<EmbeddedChapterCue>.hasUsefulChapterOffsets(): Boolean {
 
 internal fun isChapterTrack(trackFormat: MediaFormat): Boolean {
     val mimeType = trackFormat.getString(MediaFormat.KEY_MIME).orEmpty().lowercase(Locale.US)
-    return mimeType.startsWith("text/") ||
-        mimeType.contains("subtitle") ||
-        mimeType in
+    return isChapterMimeType(mimeType)
+}
+
+internal fun isChapterMimeType(mimeType: String): Boolean {
+    val normalizedMimeType = mimeType.lowercase(Locale.US)
+    return MimeTypes.isText(normalizedMimeType) ||
+        normalizedMimeType.contains("subtitle") ||
+        normalizedMimeType in
         setOf(
             "application/tx3g",
             "application/x-subrip",

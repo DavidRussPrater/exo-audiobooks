@@ -217,6 +217,11 @@ class AndroidLibraryScannerUtilsTest {
     }
 
     @Test
+    fun `chapter track recognizes QuickTime tx3g mime type`() {
+        assertTrue(isChapterMimeType("application/x-quicktime-tx3g"))
+    }
+
+    @Test
     fun decodeChapterListAtom_parsesChapterListTitlesAndOffsets() {
         val payload =
             byteArrayOf(
