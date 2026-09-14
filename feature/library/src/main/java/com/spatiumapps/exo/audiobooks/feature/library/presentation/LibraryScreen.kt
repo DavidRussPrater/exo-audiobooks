@@ -130,7 +130,7 @@ fun LibraryScreen(
             stringResource(R.string.library_status_summary, statusLabel, audiobookCount)
         } else if (books.isNotEmpty()) {
             if (selectedSortMode == LibrarySortMode.BY_AUTHOR) {
-                stringResource(R.string.library_author_summary, audiobookCount)
+                audiobookCount
             } else {
                 stringResource(R.string.library_range_summary, startLetter, endLetter, audiobookCount)
             }
@@ -168,14 +168,8 @@ fun LibraryScreen(
             ) {
                 AudiobooksTitleRow(
                     selectedSortMode = selectedSortMode,
-                    onSortModeChange = onSortModeChange,
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                SortSummaryRow(
-                    summaryText = sortSummary,
                     activeFilterStatus = uiState.filterStatus,
+                    onSortModeChange = onSortModeChange,
                     onFilterStatusChange = onFilterStatusChange,
                 )
 
@@ -466,14 +460,9 @@ private fun LibraryTopAppBar(
                     )
                 }
 
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier =
-                        Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .clickable(onClick = onRefreshClick),
+                IconButton(
+                    onClick = onRefreshClick,
+                    modifier = Modifier.size(40.dp),
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.outline_refresh_24),
@@ -490,9 +479,13 @@ private fun LibraryTopAppBar(
 @Composable
 private fun AudiobooksTitleRow(
     selectedSortMode: LibrarySortMode,
+    activeFilterStatus: AudiobookStatus?,
     onSortModeChange: (LibrarySortMode) -> Unit,
+    onFilterStatusChange: (AudiobookStatus?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var isFilterMenuExpanded by remember { mutableStateOf(false) }
+
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -523,6 +516,83 @@ private fun AudiobooksTitleRow(
                 onClick = { onSortModeChange(LibrarySortMode.BY_AUTHOR) },
             )
         }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+
+            Box {
+                IconButton(
+                    onClick = { isFilterMenuExpanded = true },
+                    modifier = Modifier.size(28.dp),
+                ) {
+                    Box(contentAlignment = Alignment.TopEnd) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_filter_list),
+                            contentDescription = stringResource(R.string.filter_description),
+                            tint =
+                                if (activeFilterStatus != null) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            modifier =
+                                Modifier
+                                    .size(18.dp)
+                                    .padding(end = 1.dp),
+                        )
+                        if (activeFilterStatus != null) {
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary),
+                            )
+                        }
+                    }
+                }
+
+                DropdownMenu(
+                    expanded = isFilterMenuExpanded,
+                    onDismissRequest = { isFilterMenuExpanded = false },
+                    modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                ) {
+                    (listOf(null) + AudiobookStatus.entries).forEach { status ->
+                        val isSelected = activeFilterStatus == status
+                        val label =
+                            when (status) {
+                                null -> stringResource(R.string.all_statuses)
+                                AudiobookStatus.NEW -> stringResource(R.string.status_new)
+                                AudiobookStatus.STARTED -> stringResource(R.string.status_started)
+                                AudiobookStatus.FINISHED -> stringResource(R.string.status_finished)
+                            }
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = label,
+                                    style =
+                                        MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        ),
+                                    color =
+                                        if (isSelected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                )
+                            },
+                            onClick = {
+                                onFilterStatusChange(status)
+                                isFilterMenuExpanded = false
+                            },
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -540,7 +610,7 @@ private fun SortOptionChip(
             if (isSelected) {
                 MaterialTheme.colorScheme.primaryContainer
             } else {
-                MaterialTheme.colorScheme.surfaceContainer
+                Color.Transparent
             },
         modifier = modifier.clickable(onClick = onClick),
     ) {
@@ -573,126 +643,6 @@ private fun SortOptionChip(
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
             )
-        }
-    }
-}
-
-@Composable
-private fun SortSummaryRow(
-    summaryText: String,
-    activeFilterStatus: AudiobookStatus?,
-    onFilterStatusChange: (AudiobookStatus?) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var isFilterMenuExpanded by remember { mutableStateOf(false) }
-
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            ) {
-                Box(
-                    modifier =
-                        Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.onSurface),
-                )
-                Text(
-                    text = stringResource(R.string.sorted_alphabetically),
-                    style =
-                        MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.5.sp,
-                        ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-        }
-
-        Box {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.clickable { isFilterMenuExpanded = true },
-            ) {
-                Text(
-                    text = summaryText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Surface(
-                    shape = CircleShape,
-                    color =
-                        if (activeFilterStatus != null) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            Color.Transparent
-                        },
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_filter_list),
-                        contentDescription = stringResource(R.string.filter_description),
-                        tint =
-                            if (activeFilterStatus != null) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onBackground
-                            },
-                        modifier =
-                            Modifier
-                                .padding(4.dp)
-                                .size(20.dp),
-                    )
-                }
-            }
-
-            DropdownMenu(
-                expanded = isFilterMenuExpanded,
-                onDismissRequest = { isFilterMenuExpanded = false },
-                modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh),
-            ) {
-                (listOf(null) + AudiobookStatus.entries).forEach { status ->
-                    val isSelected = activeFilterStatus == status
-                    val label =
-                        when (status) {
-                            null -> stringResource(R.string.all_statuses)
-                            AudiobookStatus.NEW -> stringResource(R.string.status_new)
-                            AudiobookStatus.STARTED -> stringResource(R.string.status_started)
-                            AudiobookStatus.FINISHED -> stringResource(R.string.status_finished)
-                        }
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = label,
-                                style =
-                                    MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                    ),
-                                color =
-                                    if (isSelected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    },
-                            )
-                        },
-                        onClick = {
-                            onFilterStatusChange(status)
-                            isFilterMenuExpanded = false
-                        },
-                    )
-                }
-            }
         }
     }
 }
@@ -938,8 +888,8 @@ private fun AudiobookCard(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            Box(
-                contentAlignment = Alignment.Center,
+            IconButton(
+                onClick = {},
                 modifier =
                     Modifier
                         .size(44.dp)
@@ -948,7 +898,7 @@ private fun AudiobookCard(
                             if (book.isPlaying) {
                                 MaterialTheme.colorScheme.primaryContainer
                             } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
+                                Color.Transparent
                             },
                         ),
             ) {
@@ -1126,14 +1076,13 @@ private fun FloatingMiniPlayer(
                 )
             }
 
-            Box(
-                contentAlignment = Alignment.Center,
+            IconButton(
+                onClick = onPlayPauseClick,
                 modifier =
                     Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer)
-                        .clickable(onClick = onPlayPauseClick),
+                        .background(MaterialTheme.colorScheme.primaryContainer),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_pause),
