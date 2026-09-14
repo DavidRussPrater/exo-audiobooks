@@ -355,7 +355,7 @@ class AndroidLibraryScanner(
         retriever: MediaMetadataRetriever,
         sourceScanCache: MutableMap<String, SourceScanCacheEntry>,
     ): String? {
-        val sourceUri = chapters.singleSourceUriOrNull() ?: return null
+        val sourceUri = chapters.firstSourceUriOrNull() ?: return null
         sourceScanCache[sourceUri]?.cachedEmbeddedArtworkUri?.let { return it }
         val source = sourceUri.toUri()
 
@@ -1046,9 +1046,8 @@ internal fun extractLeadingNumberFromTitle(text: String): Int? {
     return digits.toIntOrNull()
 }
 
-private fun List<Chapter>.singleSourceUriOrNull(): String? {
-    val distinctUris = asSequence().map { it.sourceUri }.distinct().toList()
-    return distinctUris.singleOrNull()
+private fun List<Chapter>.firstSourceUriOrNull(): String? {
+    return asSequence().map { it.sourceUri }.firstOrNull()
 }
 
 private fun TraversalNode.isImageFile(): Boolean {
