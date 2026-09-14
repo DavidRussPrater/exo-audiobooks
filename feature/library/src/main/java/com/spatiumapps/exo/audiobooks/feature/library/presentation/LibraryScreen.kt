@@ -123,7 +123,6 @@ fun LibraryScreen(
             stringResource(
                 R.string.search_summary_format,
                 uiState.searchQuery.trim(),
-                books.size,
                 audiobookCount,
             )
         } else if (uiState.filterStatus != null) {
@@ -192,6 +191,18 @@ fun LibraryScreen(
                     )
                 }
 
+                uiState.error?.let { error ->
+                    LibraryStatusMessage(
+                        message = error,
+                        isError = true,
+                    )
+                } ?: uiState.scanSummary?.let { summary ->
+                    LibraryStatusMessage(
+                        message = summary,
+                        isError = false,
+                    )
+                }
+
                 if (books.isEmpty() && uiState.searchQuery.isNotBlank()) {
                     EmptySearchResultState(
                         searchQuery = uiState.searchQuery,
@@ -231,6 +242,28 @@ fun LibraryScreen(
             }
         }
     }
+}
+
+@Composable
+private fun LibraryStatusMessage(
+    message: String,
+    isError: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = message,
+        style = MaterialTheme.typography.bodySmall,
+        color =
+            if (isError) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+    )
 }
 
 @Composable

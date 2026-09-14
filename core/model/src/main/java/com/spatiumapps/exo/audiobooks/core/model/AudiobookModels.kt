@@ -29,7 +29,13 @@ data class ListeningProgress(
     val chapterId: String? = null,
     val positionMs: Long,
     val updatedAtEpochMs: Long,
+    val positionFormat: PlaybackPositionFormat = PlaybackPositionFormat.BOOK_RELATIVE,
 )
+
+enum class PlaybackPositionFormat {
+    CHAPTER_RELATIVE,
+    BOOK_RELATIVE,
+}
 
 data class AudiobookPlaybackPreferences(
     val audiobookId: String,

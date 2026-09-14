@@ -379,8 +379,14 @@ class Media3PlayerEngine
             val durationMs =
                 when (playbackMode) {
                     PlaybackMode.SingleSource -> {
-                        currentChapter?.durationMs
-                            ?: loadedChapters.firstOrNull()?.durationMs
+                        currentChapter
+                            ?.durationMs
+                            ?.takeIf { it > 0L }
+                            ?: player.duration
+                                .takeUnless { it == C.TIME_UNSET }
+                                ?.let { fileDurationMs ->
+                                    (fileDurationMs - (currentChapter?.startPositionMs ?: 0L)).coerceAtLeast(0L)
+                                }
                             ?: 0L
                     }
 
@@ -505,9 +511,7 @@ class Media3PlayerEngine
             if (loadedChapters.isEmpty()) return null
             return when (playbackMode) {
                 PlaybackMode.SingleSource -> {
-                    loadedChapters.lastOrNull { chapter ->
-                        positionMs >= chapter.startPositionMs
-                    } ?: loadedChapters.firstOrNull()
+                    resolveSingleSourceChapter(loadedChapters, positionMs)
                 }
 
                 PlaybackMode.Playlist -> {
@@ -553,6 +557,17 @@ class Media3PlayerEngine
 private enum class PlaybackMode {
     Playlist,
     SingleSource,
+}
+
+internal fun resolveSingleSourceChapter(
+    chapters: List<Chapter>,
+    positionMs: Long,
+): Chapter? {
+    if (chapters.isEmpty()) return null
+    if (chapters.none { it.startPositionMs > 0L }) return chapters.first()
+
+    return chapters.lastOrNull { chapter -> positionMs >= chapter.startPositionMs }
+        ?: chapters.first()
 }
 
 internal fun shouldSeekToPreviousChapter(

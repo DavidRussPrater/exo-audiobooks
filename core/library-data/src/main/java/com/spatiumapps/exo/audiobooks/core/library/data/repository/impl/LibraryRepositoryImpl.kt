@@ -19,6 +19,7 @@ import com.spatiumapps.exo.audiobooks.core.model.Audiobook
 import com.spatiumapps.exo.audiobooks.core.model.AudiobookPlaybackPreferences
 import com.spatiumapps.exo.audiobooks.core.model.Chapter
 import com.spatiumapps.exo.audiobooks.core.model.ListeningProgress
+import com.spatiumapps.exo.audiobooks.core.model.PlaybackPositionFormat
 import com.spatiumapps.exo.audiobooks.core.storage.LibraryScanner
 import com.spatiumapps.exo.audiobooks.core.storage.ScanInput
 import com.spatiumapps.exo.audiobooks.core.storage.ScanResult
@@ -72,7 +73,7 @@ class LibraryRepositoryImpl(
                     totalDurationMs = entity.totalDurationMs,
                     lastScannedAtEpochMs = entity.lastScannedAtEpochMs,
                     hasProgress = item.progressAudiobookId != null,
-                    positionMs = item.positionMs ?: 0L,
+                    positionMs = item.positionMs?.takeIf { item.isBookRelative == true } ?: 0L,
                     isCompleted = item.isCompleted ?: false,
                 )
             }
@@ -113,6 +114,7 @@ class LibraryRepositoryImpl(
                     chapterId = it.chapterId,
                     positionMs = it.positionMs,
                     updatedAtEpochMs = it.updatedAtEpochMs,
+                    positionFormat = it.toPositionFormat(),
                 )
             }
         }
@@ -130,6 +132,7 @@ class LibraryRepositoryImpl(
                 isCompleted = isCompleted,
                 playbackSpeed = playbackSpeed,
                 updatedAtEpochMs = progress.updatedAtEpochMs,
+                isBookRelative = progress.positionFormat == PlaybackPositionFormat.BOOK_RELATIVE,
             ),
         )
     }
@@ -141,6 +144,7 @@ class LibraryRepositoryImpl(
                 chapterId = entity.chapterId,
                 positionMs = entity.positionMs,
                 updatedAtEpochMs = entity.updatedAtEpochMs,
+                positionFormat = entity.toPositionFormat(),
             )
         }
 
@@ -348,6 +352,13 @@ private fun AudiobookPlaybackPreferencesEntity.toDomain(): AudiobookPlaybackPref
         seekForwardIncrementMs = seekForwardIncrementMs,
         previousChapterThresholdMs = previousChapterThresholdMs,
     )
+
+private fun PlaybackProgressEntity.toPositionFormat(): PlaybackPositionFormat =
+    if (isBookRelative) {
+        PlaybackPositionFormat.BOOK_RELATIVE
+    } else {
+        PlaybackPositionFormat.CHAPTER_RELATIVE
+    }
 
 private const val SOURCE_SCAN = "SCAN"
 private val DISC_TRACK_REGEX = Regex("""[dD](\d+)[^\d]?[tT](\d+)""")

@@ -8,6 +8,73 @@ import kotlin.test.assertTrue
 
 class AndroidLibraryScannerUtilsTest {
     @Test
+    fun `folder context supports selecting library root`() {
+        val context =
+            folderContextFromPath(
+                listOf(
+                    folder("Audiobooks"),
+                    folder("Andy Weir"),
+                    folder("Project Hail Mary"),
+                ),
+            )
+
+        assertEquals("Andy Weir", context.author)
+        assertEquals("Project Hail Mary", context.book)
+    }
+
+    @Test
+    fun `folder context supports selecting author root`() {
+        val context =
+            folderContextFromPath(
+                listOf(
+                    folder("Andy Weir"),
+                    folder("Project Hail Mary"),
+                ),
+            )
+
+        assertEquals("Andy Weir", context.author)
+        assertEquals("Project Hail Mary", context.book)
+    }
+
+    @Test
+    fun `folder context supports selecting book root and nested disc`() {
+        val bookContext = folderContextFromPath(listOf(folder("Project Hail Mary")))
+        val libraryNestedContext =
+            folderContextFromPath(
+                listOf(
+                    folder("Audiobooks"),
+                    folder("Andy Weir"),
+                    folder("Project Hail Mary"),
+                    folder("Disc 1"),
+                ),
+            )
+        val authorNestedContext =
+            folderContextFromPath(
+                listOf(
+                    folder("Andy Weir"),
+                    folder("Project Hail Mary"),
+                    folder("CD 1"),
+                ),
+            )
+        val bookNestedContext =
+            folderContextFromPath(
+                listOf(
+                    folder("Project Hail Mary"),
+                    folder("Part 1"),
+                ),
+            )
+
+        assertNull(bookContext.author)
+        assertEquals("Project Hail Mary", bookContext.book)
+        assertEquals("Andy Weir", libraryNestedContext.author)
+        assertEquals("Project Hail Mary", libraryNestedContext.book)
+        assertEquals("Andy Weir", authorNestedContext.author)
+        assertEquals("Project Hail Mary", authorNestedContext.book)
+        assertNull(bookNestedContext.author)
+        assertEquals("Project Hail Mary", bookNestedContext.book)
+    }
+
+    @Test
     fun normalized_trimsAndNullsBlankStrings() {
         assertEquals("Author", "  Author  ".normalized())
         assertNull("   ".normalized())
@@ -202,4 +269,10 @@ class AndroidLibraryScannerUtilsTest {
 
         assertEquals("Chapter 7", title)
     }
+
+    private fun folder(name: String): FolderPathEntry =
+        FolderPathEntry(
+            name = name,
+            uri = "content://library/$name",
+        )
 }

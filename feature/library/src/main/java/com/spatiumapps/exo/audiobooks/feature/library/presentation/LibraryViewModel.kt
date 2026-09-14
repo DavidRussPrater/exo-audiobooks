@@ -169,7 +169,7 @@ class LibraryViewModel
 data class LibraryUiState(
     val isScanning: Boolean = false,
     val selectedRootUri: String? = null,
-    val scanSummary: String = "No folder selected",
+    val scanSummary: String? = null,
     val scannedBooks: List<Audiobook> = emptyList(),
     val libraryItems: List<LibraryItem> = emptyList(),
     val savedRootUris: List<String> = emptyList(),

@@ -22,7 +22,8 @@ interface AudiobookDao {
         SELECT audiobooks.*,
                playback_progress.audiobookId AS progressAudiobookId,
                playback_progress.positionMs AS positionMs,
-               playback_progress.isCompleted AS isCompleted
+               playback_progress.isCompleted AS isCompleted,
+               playback_progress.isBookRelative AS isBookRelative
         FROM audiobooks
         LEFT JOIN playback_progress ON audiobooks.id = playback_progress.audiobookId
         ORDER BY audiobooks.title

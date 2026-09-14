@@ -2,6 +2,7 @@ package com.spatiumapps.exo.audiobooks.feature.player.player
 
 import com.spatiumapps.exo.audiobooks.core.model.AudiobookPlaybackPreferences
 import com.spatiumapps.exo.audiobooks.core.model.Chapter
+import com.spatiumapps.exo.audiobooks.core.model.PlaybackPositionFormat
 import com.spatiumapps.exo.audiobooks.core.preferences.model.UserPreferences
 import com.spatiumapps.exo.audiobooks.feature.player.presentation.calculateBookPosition
 import com.spatiumapps.exo.audiobooks.feature.player.presentation.resolveChapterForBookPosition
@@ -9,11 +10,46 @@ import com.spatiumapps.exo.audiobooks.feature.player.presentation.resolveChapter
 import com.spatiumapps.exo.audiobooks.feature.player.presentation.resolveEffectivePlaybackPreferences
 import com.spatiumapps.exo.audiobooks.feature.player.presentation.resolvePositionWithinChapter
 import com.spatiumapps.exo.audiobooks.feature.player.presentation.resolvePreferredAudiobookId
+import com.spatiumapps.exo.audiobooks.feature.player.presentation.resolveRestoredChapterPosition
 import com.spatiumapps.exo.audiobooks.feature.player.presentation.resolveResumeChapter
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class PlayerChapterMathTest {
+    @Test
+    fun `legacy chapter relative progress restores without subtracting earlier chapters`() {
+        val chapters =
+            listOf(
+                chapter(id = "chapter-1", startPositionMs = 0L, durationMs = 10_000L),
+                chapter(id = "chapter-2", startPositionMs = 0L, durationMs = 12_000L),
+            )
+
+        val position =
+            resolveRestoredChapterPosition(
+                chapters = chapters,
+                chapterId = "chapter-2",
+                savedPositionMs = 3_000L,
+                positionFormat = PlaybackPositionFormat.CHAPTER_RELATIVE,
+            )
+
+        assertEquals(3_000L, position)
+    }
+
+    @Test
+    fun `unknown chapter duration does not discard book relative progress`() {
+        val chapters = listOf(chapter(id = "chapter-1", startPositionMs = 0L, durationMs = 0L))
+
+        val position =
+            resolveRestoredChapterPosition(
+                chapters = chapters,
+                chapterId = "chapter-1",
+                savedPositionMs = 3_000L,
+                positionFormat = PlaybackPositionFormat.BOOK_RELATIVE,
+            )
+
+        assertEquals(3_000L, position)
+    }
+
     @Test
     fun `calculateBookPosition includes completed multi file chapters`() {
         val chapters =
@@ -40,6 +76,20 @@ class PlayerChapterMathTest {
 
         assertEquals("chapter-2", chapter?.id)
         assertEquals(3_000L, chapterPosition)
+    }
+
+    @Test
+    fun `new book with unknown chapter durations starts at first chapter`() {
+        val chapters =
+            listOf(
+                chapter(id = "chapter-1", startPositionMs = 0L, durationMs = 0L),
+                chapter(id = "chapter-2", startPositionMs = 0L, durationMs = 0L),
+                chapter(id = "chapter-3", startPositionMs = 0L, durationMs = 0L),
+            )
+
+        val chapter = resolveChapterForBookPosition(chapters, bookPositionMs = 0L)
+
+        assertEquals("chapter-1", chapter?.id)
     }
 
     @Test
@@ -127,6 +177,39 @@ class PlayerChapterMathTest {
             )
 
         val chapter = resolveChapterForPosition(chapters = chapters, absolutePositionMs = 0L)
+
+        assertEquals("chapter-1", chapter?.id)
+    }
+
+    @Test
+    fun `single source snapshot uses first chapter when all offsets are unknown`() {
+        val chapters =
+            listOf(
+                chapter(id = "chapter-1", startPositionMs = 0L, durationMs = 0L),
+                chapter(id = "chapter-2", startPositionMs = 0L, durationMs = 0L),
+                chapter(id = "chapter-3", startPositionMs = 0L, durationMs = 0L),
+            )
+
+        val chapter = resolveSingleSourceChapter(chapters, positionMs = 0L)
+
+        assertEquals("chapter-1", chapter?.id)
+    }
+
+    @Test
+    fun `zero position ignores stale final chapter when all durations are unknown`() {
+        val chapters =
+            listOf(
+                chapter(id = "chapter-1", startPositionMs = 0L, durationMs = 0L),
+                chapter(id = "chapter-2", startPositionMs = 0L, durationMs = 0L),
+                chapter(id = "chapter-3", startPositionMs = 0L, durationMs = 0L),
+            )
+
+        val chapter =
+            resolveResumeChapter(
+                chapters = chapters,
+                progressChapterId = "chapter-3",
+                absolutePositionMs = 0L,
+            )
 
         assertEquals("chapter-1", chapter?.id)
     }

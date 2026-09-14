@@ -7,6 +7,7 @@ import com.spatiumapps.exo.audiobooks.core.model.Audiobook
 import com.spatiumapps.exo.audiobooks.core.model.AudiobookPlaybackPreferences
 import com.spatiumapps.exo.audiobooks.core.model.Chapter
 import com.spatiumapps.exo.audiobooks.core.model.ListeningProgress
+import com.spatiumapps.exo.audiobooks.core.model.PlaybackPositionFormat
 import com.spatiumapps.exo.audiobooks.core.preferences.model.UserPreferences
 import com.spatiumapps.exo.audiobooks.core.preferences.repository.UserPreferencesRepository
 import com.spatiumapps.exo.audiobooks.feature.player.player.PlayerEngine
@@ -169,6 +170,12 @@ class PlayerViewModel
 
             val didChangeBook = loadedAudiobookId != book.id
             val shouldReloadPlayer = didChangeBook || loadedChapters != book.chapters
+            val resumePositionFormat =
+                if (loadedAudiobookId == book.id && loadedChapters != book.chapters) {
+                    PlaybackPositionFormat.BOOK_RELATIVE
+                } else {
+                    progress?.positionFormat ?: PlaybackPositionFormat.BOOK_RELATIVE
+                }
             val resumeBookPositionMs =
                 if (loadedAudiobookId == book.id && loadedChapters != book.chapters) {
                     currentBookPositionMs(playerEngine.snapshot.value)
@@ -182,10 +189,11 @@ class PlayerViewModel
                     absolutePositionMs = resumeBookPositionMs,
                 )
             val restoredChapterPositionMs =
-                resolvePositionWithinChapter(
+                resolveRestoredChapterPosition(
                     chapters = book.chapters,
                     chapterId = resumeChapter?.id,
-                    bookPositionMs = resumeBookPositionMs,
+                    savedPositionMs = resumeBookPositionMs,
+                    positionFormat = resumePositionFormat,
                 )
 
             if (shouldReloadPlayer) {
@@ -379,6 +387,7 @@ class PlayerViewModel
                                 chapterId = chapterId,
                                 positionMs = bookPositionMs,
                                 updatedAtEpochMs = System.currentTimeMillis(),
+                                positionFormat = PlaybackPositionFormat.BOOK_RELATIVE,
                             ),
                         isCompleted = isCompleted,
                         playbackSpeed = state.playbackSpeed,
@@ -414,11 +423,16 @@ internal fun resolveResumeChapter(
     chapters: List<Chapter>,
     progressChapterId: String?,
     absolutePositionMs: Long,
-): Chapter? =
-    progressChapterId
+): Chapter? {
+    if (absolutePositionMs <= 0L && chapters.none { it.durationMs > 0L }) {
+        return chapters.firstOrNull()
+    }
+
+    return progressChapterId
         ?.let { chapterId -> chapters.firstOrNull { it.id == chapterId } }
         ?: resolveChapterForBookPosition(chapters, absolutePositionMs)
         ?: chapters.firstOrNull()
+}
 
 internal fun calculateBookPosition(
     chapters: List<Chapter>,
@@ -441,6 +455,10 @@ internal fun resolveChapterForBookPosition(
 ): Chapter? {
     if (chapters.isEmpty()) return null
     val targetPositionMs = bookPositionMs.coerceAtLeast(0L)
+    if (targetPositionMs == 0L || chapters.none { it.durationMs > 0L }) {
+        return chapters.first()
+    }
+
     var chapterStartMs = 0L
     chapters.forEach { chapter ->
         val chapterEndMs = chapterStartMs + chapter.durationMs.coerceAtLeast(0L)
@@ -459,10 +477,34 @@ internal fun resolvePositionWithinChapter(
     if (chapterIndex < 0) return bookPositionMs.coerceAtLeast(0L)
     val chapterStartMs =
         chapters.take(chapterIndex).sumOf { chapter -> chapter.durationMs.coerceAtLeast(0L) }
-    return (bookPositionMs - chapterStartMs)
-        .coerceAtLeast(0L)
-        .coerceAtMost(chapters[chapterIndex].durationMs.coerceAtLeast(0L))
+    val positionWithinChapterMs = (bookPositionMs - chapterStartMs).coerceAtLeast(0L)
+    val chapterDurationMs = chapters[chapterIndex].durationMs
+    return if (chapterDurationMs > 0L) {
+        positionWithinChapterMs.coerceAtMost(chapterDurationMs)
+    } else {
+        positionWithinChapterMs
+    }
 }
+
+internal fun resolveRestoredChapterPosition(
+    chapters: List<Chapter>,
+    chapterId: String?,
+    savedPositionMs: Long,
+    positionFormat: PlaybackPositionFormat,
+): Long =
+    when (positionFormat) {
+        PlaybackPositionFormat.CHAPTER_RELATIVE -> {
+            savedPositionMs.coerceAtLeast(0L)
+        }
+
+        PlaybackPositionFormat.BOOK_RELATIVE -> {
+            resolvePositionWithinChapter(
+                chapters = chapters,
+                chapterId = chapterId,
+                bookPositionMs = savedPositionMs,
+            )
+        }
+    }
 
 internal fun resolvePreferredAudiobookId(
     selectedAudiobookId: String?,

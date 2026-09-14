@@ -73,13 +73,13 @@ class AndroidLibraryScanner(
                                         mimeType = root.type,
                                         isDirectory = root.isDirectory,
                                     ),
-                                context = FolderContext(author = null, book = null, bookUri = null),
+                                folderPath = emptyList(),
                             ),
                         )
 
                         while (stack.isNotEmpty()) {
                             coroutineContext.ensureActive()
-                            val (node, currentFolderContext, currentDepth) = stack.removeLast()
+                            val (node, currentFolderPath) = stack.removeLast()
 
                             if (node.isDirectory) {
                                 val children =
@@ -94,30 +94,13 @@ class AndroidLibraryScanner(
                                 sidecarArtworkCandidates[node.uri.toString()] =
                                     children.filter { !it.isDirectory && it.isImageFile() }
 
-                                val nextDepth = currentDepth + 1
-                                val childrenContext =
-                                    when {
-                                        currentDepth == 0 -> {
-                                            FolderContext(author = null, book = null, bookUri = null)
-                                        }
-
-                                        currentFolderContext.author == null -> {
-                                            FolderContext(author = node.name?.normalized(), book = null, bookUri = null)
-                                        }
-
-                                        currentFolderContext.book == null -> {
-                                            FolderContext(
-                                                author = currentFolderContext.author,
-                                                book = node.name?.normalized(),
-                                                bookUri = node.uri.toString(),
-                                            )
-                                        }
-
-                                        else -> {
-                                            currentFolderContext
-                                        }
-                                    }
-                                children.forEach { stack.add(ScanNode(it, childrenContext, nextDepth)) }
+                                val childrenFolderPath =
+                                    currentFolderPath +
+                                        FolderPathEntry(
+                                            name = node.name?.normalized(),
+                                            uri = node.uri.toString(),
+                                        )
+                                children.forEach { stack.add(ScanNode(it, childrenFolderPath)) }
                                 continue
                             }
 
@@ -145,7 +128,7 @@ class AndroidLibraryScanner(
                                         sourceScanCache = sourceScanCache,
                                         extractEmbeddedChapters = input.extractEmbeddedChapters,
                                         timingStats = timingStats,
-                                        folderContext = currentFolderContext,
+                                        folderContext = folderContextFromPath(currentFolderPath),
                                         preferConventionalFolders = input.preferConventionalFolders,
                                     )
                                 }.getOrElse { throwable ->
@@ -400,12 +383,17 @@ class AndroidLibraryScanner(
     ): ExtractedMetadata =
         runCatching {
             retriever.setDataSource(context, fileUri)
+            val retrieverDurationMs =
+                retriever
+                    .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                    ?.toLongOrNull()
+                    ?.takeIf { it > 0L }
             ExtractedMetadata(
                 title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE).normalized(),
                 author =
-                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST).normalized()
-                        ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST).normalized()
-                        ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_AUTHOR).normalized(),
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST).normalized()
+                        ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_AUTHOR).normalized()
+                        ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST).normalized(),
                 narrator = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_WRITER).normalized(),
                 album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM).normalized(),
                 genre = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE).normalized(),
@@ -415,13 +403,37 @@ class AndroidLibraryScanner(
                         ?.substringBefore('/')
                         ?.toIntOrNull(),
                 durationMs =
-                    retriever
-                        .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                        ?.toLongOrNull() ?: 0L,
+                    retrieverDurationMs
+                        ?: readDurationFromTrackMetadata(fileUri),
             )
         }.getOrElse {
             ExtractedMetadata(durationMs = 0L)
         }
+
+    private fun readDurationFromTrackMetadata(fileUri: android.net.Uri): Long {
+        val assetFileDescriptor = context.contentResolver.openAssetFileDescriptor(fileUri, "r") ?: return 0L
+        return try {
+            val extractor = MediaExtractorCompat(context)
+            try {
+                extractor.setDataSource(assetFileDescriptor)
+                (0 until extractor.getTrackCount())
+                    .maxOfOrNull { trackIndex ->
+                        val format = extractor.getTrackFormat(trackIndex)
+                        if (format.containsKey(MediaFormat.KEY_DURATION)) {
+                            format.getLong(MediaFormat.KEY_DURATION).coerceAtLeast(0L) / 1_000L
+                        } else {
+                            0L
+                        }
+                    } ?: 0L
+            } finally {
+                extractor.release()
+            }
+        } catch (_: Throwable) {
+            0L
+        } finally {
+            assetFileDescriptor.close()
+        }
+    }
 
     private fun cacheEmbeddedArtwork(
         cacheKey: String,
@@ -1101,7 +1113,7 @@ private fun chooseMetadata(
     return ValueWithSource(null, MetadataSource.UNKNOWN)
 }
 
-private data class FolderContext(
+internal data class FolderContext(
     val author: String?,
     val book: String?,
     val bookUri: String?,
@@ -1109,9 +1121,48 @@ private data class FolderContext(
 
 private data class ScanNode(
     val file: TraversalNode,
-    val context: FolderContext,
-    val depth: Int = 0,
+    val folderPath: List<FolderPathEntry>,
 )
+
+internal data class FolderPathEntry(
+    val name: String?,
+    val uri: String,
+)
+
+internal fun folderContextFromPath(folderPath: List<FolderPathEntry>): FolderContext {
+    val namedFolders =
+        folderPath
+            .filter { it.name != null }
+            .dropLastWhile { entry -> entry.name?.matches(AUXILIARY_MEDIA_FOLDER_REGEX) == true }
+    val authorFolder: FolderPathEntry?
+    val bookFolder: FolderPathEntry?
+    when (namedFolders.size) {
+        0 -> {
+            authorFolder = null
+            bookFolder = null
+        }
+
+        1 -> {
+            authorFolder = null
+            bookFolder = namedFolders[0]
+        }
+
+        2 -> {
+            authorFolder = namedFolders[0]
+            bookFolder = namedFolders[1]
+        }
+
+        else -> {
+            authorFolder = namedFolders[1]
+            bookFolder = namedFolders[2]
+        }
+    }
+    return FolderContext(
+        author = authorFolder?.name,
+        book = bookFolder?.name,
+        bookUri = bookFolder?.uri,
+    )
+}
 
 private data class TraversalNode(
     val uri: android.net.Uri,
@@ -1185,6 +1236,7 @@ private const val MP4_ATOM_HEADER_BYTES = 8L
 private const val EMBEDDED_ARTWORK_DIRECTORY_NAME = "audiobook_artwork"
 private val MP4_CONTAINER_ATOMS = setOf("moov", "udta", "trak", "mdia", "minf", "stbl", "meta")
 private val DISC_TRACK_REGEX = Regex("""[dD](\d+)[^\d]?[tT](\d+)""")
+private val AUXILIARY_MEDIA_FOLDER_REGEX = Regex("""(?i)^(disc|disk|cd|part|volume|vol)[ _.-]*\d+$""")
 private val PREFERRED_ARTWORK_FILE_NAMES =
     setOf(
         "cover.jpg",

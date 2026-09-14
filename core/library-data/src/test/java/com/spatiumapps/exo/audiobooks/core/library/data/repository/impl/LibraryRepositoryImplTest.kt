@@ -7,6 +7,7 @@ import com.spatiumapps.exo.audiobooks.core.model.Audiobook
 import com.spatiumapps.exo.audiobooks.core.model.AudiobookPlaybackPreferences
 import com.spatiumapps.exo.audiobooks.core.model.Chapter
 import com.spatiumapps.exo.audiobooks.core.model.ListeningProgress
+import com.spatiumapps.exo.audiobooks.core.model.PlaybackPositionFormat
 import com.spatiumapps.exo.audiobooks.core.storage.LibraryScanner
 import com.spatiumapps.exo.audiobooks.core.storage.ScanInput
 import com.spatiumapps.exo.audiobooks.core.storage.ScanResult
@@ -408,6 +409,7 @@ class LibraryRepositoryImplTest {
             assertEquals("chapter-1", loaded?.chapterId)
             assertEquals(42_000L, loaded?.positionMs)
             assertEquals(123_456L, loaded?.updatedAtEpochMs)
+            assertEquals(PlaybackPositionFormat.BOOK_RELATIVE, loaded?.positionFormat)
         }
 
     @Test

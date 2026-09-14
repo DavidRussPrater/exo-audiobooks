@@ -8,4 +8,5 @@ data class AudiobookWithProgress(
     val progressAudiobookId: String?,
     val positionMs: Long?,
     val isCompleted: Boolean?,
+    val isBookRelative: Boolean?,
 )
