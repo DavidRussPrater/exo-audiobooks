@@ -23,6 +23,10 @@
     <string name="player_nav">Player</string>
     <string name="settings_nav">Settings</string>
     <string name="search_description">Search</string>
+    <string name="search_placeholder">Search by title or author…</string>
+    <string name="clear_search">Clear search</string>
+    <string name="no_search_results">No audiobooks found matching \"%1$s\"</string>
+    <string name="search_summary_format">Search results for \"%1$s\" • %2$d %3$s</string>
     <string name="profile_description">Profile</string>
     <string name="filter_description">Filter</string>
     <string name="play_description">Play</string>

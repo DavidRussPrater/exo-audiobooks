@@ -117,6 +117,19 @@ class LibraryViewModel
             }
         }
 
+        fun updateSearchQuery(query: String) {
+            _uiState.update { it.copy(searchQuery = query) }
+        }
+
+        fun toggleSearchActive(active: Boolean) {
+            _uiState.update {
+                it.copy(
+                    isSearchActive = active,
+                    searchQuery = if (!active) "" else it.searchQuery,
+                )
+            }
+        }
+
         private fun observeSavedRoots() {
             viewModelScope.launch {
                 libraryRepository.observeLibraryRoots().collect { roots ->
@@ -156,5 +169,7 @@ data class LibraryUiState(
     val libraryItems: List<LibraryItem> = emptyList(),
     val savedRootUris: List<String> = emptyList(),
     val sortMode: LibrarySortMode = LibrarySortMode.TITLE,
+    val searchQuery: String = "",
+    val isSearchActive: Boolean = false,
     val error: String? = null,
 )

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -93,6 +95,8 @@ fun LibraryRoute(
         modifier = modifier,
         onOpenBook = onOpenBook,
         onSortModeChange = viewModel::updateSortMode,
+        onSearchQueryChange = viewModel::updateSearchQuery,
+        onToggleSearchActive = viewModel::toggleSearchActive,
         onRefreshClick = viewModel::scanSavedRoots,
         onSelectFolderClick = { folderPicker.launch(null) },
     )
@@ -104,21 +108,32 @@ fun LibraryScreen(
     uiState: LibraryUiState = LibraryUiState(),
     onOpenBook: (String) -> Unit = {},
     onSortModeChange: (LibrarySortMode) -> Unit = {},
+    onSearchQueryChange: (String) -> Unit = {},
+    onToggleSearchActive: (Boolean) -> Unit = {},
     onRefreshClick: () -> Unit = {},
     onSelectFolderClick: () -> Unit = {},
 ) {
     val selectedSortMode = uiState.sortMode
 
-    val books =
+    val rawBooks =
         if (uiState.libraryItems.isNotEmpty()) {
             processLibraryItems(uiState.libraryItems, selectedSortMode)
         } else {
             processSampleBooks(selectedSortMode)
         }
 
+    val books = filterBooks(rawBooks, uiState.searchQuery)
+
     val (startLetter, endLetter) = getLetterRange(books)
     val sortSummary =
-        if (books.isNotEmpty()) {
+        if (uiState.searchQuery.isNotBlank()) {
+            stringResource(
+                R.string.search_summary_format,
+                uiState.searchQuery.trim(),
+                books.size,
+                if (books.size == 1) "Audiobook" else "Audiobooks",
+            )
+        } else if (books.isNotEmpty()) {
             if (selectedSortMode == LibrarySortMode.BY_AUTHOR) {
                 "By Author Name • ${books.size} ${if (books.size == 1) "Audiobook" else "Audiobooks"}"
             } else {
@@ -136,7 +151,10 @@ fun LibraryScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             LibraryTopAppBar(
-                onSearchClick = {},
+                isSearchActive = uiState.isSearchActive,
+                searchQuery = uiState.searchQuery,
+                onSearchQueryChange = onSearchQueryChange,
+                onToggleSearchActive = onToggleSearchActive,
                 onRefreshClick = onRefreshClick,
             )
         },
@@ -174,7 +192,13 @@ fun LibraryScreen(
                     )
                 }
 
-                if (books.isEmpty()) {
+                if (books.isEmpty() && uiState.searchQuery.isNotBlank()) {
+                    EmptySearchResultState(
+                        searchQuery = uiState.searchQuery,
+                        onClearSearchClick = { onSearchQueryChange("") },
+                        modifier = Modifier.weight(1f),
+                    )
+                } else if (books.isEmpty()) {
                     EmptyLibraryState(
                         onSelectFolderClick = onSelectFolderClick,
                         modifier = Modifier.weight(1f),
@@ -205,6 +229,50 @@ fun LibraryScreen(
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun EmptySearchResultState(
+    searchQuery: String,
+    onClearSearchClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(vertical = 48.dp, horizontal = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_search),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(64.dp),
+        )
+        Text(
+            text = stringResource(R.string.no_search_results, searchQuery.trim()),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.clickable(onClick = onClearSearchClick),
+        ) {
+            Text(
+                text = stringResource(R.string.clear_search),
+                style =
+                    MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                    ),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+            )
         }
     }
 }
@@ -254,7 +322,10 @@ private fun EmptyLibraryState(
 
 @Composable
 private fun LibraryTopAppBar(
-    onSearchClick: () -> Unit,
+    isSearchActive: Boolean,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    onToggleSearchActive: (Boolean) -> Unit,
     onRefreshClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -270,51 +341,106 @@ private fun LibraryTopAppBar(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
-            IconButton(onClick = onSearchClick) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_search),
-                    contentDescription = stringResource(R.string.search_description),
-                    tint = MaterialTheme.colorScheme.onBackground,
-                )
-            }
+            if (isSearchActive) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_search),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    BasicTextField(
+                        value = searchQuery,
+                        onValueChange = onSearchQueryChange,
+                        singleLine = true,
+                        textStyle =
+                            MaterialTheme.typography.bodyLarge.copy(
+                                color = MaterialTheme.colorScheme.onBackground,
+                            ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        modifier = Modifier.weight(1f),
+                        decorationBox = { innerTextField ->
+                            Box(contentAlignment = Alignment.CenterStart) {
+                                if (searchQuery.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.search_placeholder),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        },
+                    )
+                }
 
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = stringResource(R.string.exo_audiobooks),
-                    style =
-                        MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.2.sp,
-                        ),
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    text = stringResource(R.string.library),
-                    style =
-                        MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                        ),
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-            }
+                IconButton(
+                    onClick = {
+                        if (searchQuery.isNotEmpty()) {
+                            onSearchQueryChange("")
+                        } else {
+                            onToggleSearchActive(false)
+                        }
+                    },
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_close),
+                        contentDescription = stringResource(R.string.clear_search),
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            } else {
+                IconButton(onClick = { onToggleSearchActive(true) }) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_search),
+                        contentDescription = stringResource(R.string.search_description),
+                        tint = MaterialTheme.colorScheme.onBackground,
+                    )
+                }
 
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier =
-                    Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .clickable(onClick = onRefreshClick),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.outline_refresh_24),
-                    contentDescription = stringResource(R.string.scan_saved_folders),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(20.dp),
-                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = stringResource(R.string.exo_audiobooks),
+                        style =
+                            MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.2.sp,
+                            ),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = stringResource(R.string.library),
+                        style =
+                            MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                }
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier =
+                        Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .clickable(onClick = onRefreshClick),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.outline_refresh_24),
+                        contentDescription = stringResource(R.string.scan_saved_folders),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         }
     }
@@ -331,7 +457,6 @@ private fun AudiobooksTitleRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = modifier.fillMaxWidth(),
     ) {
-
         Row(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -893,6 +1018,17 @@ private fun FloatingMiniPlayer(
                 )
             }
         }
+    }
+}
+
+private fun filterBooks(
+    books: List<AudiobookUiModel>,
+    searchQuery: String,
+): List<AudiobookUiModel> {
+    if (searchQuery.isBlank()) return books
+    val query = searchQuery.trim().lowercase()
+    return books.filter { book ->
+        book.title.lowercase().contains(query) || book.author.lowercase().contains(query)
     }
 }
 
