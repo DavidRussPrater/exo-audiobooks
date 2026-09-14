@@ -95,7 +95,8 @@ class DataStoreUserPreferencesRepository(
 
     private fun String.toThemeMode(): ThemeMode = ThemeMode.entries.firstOrNull { it.name == this } ?: ThemeMode.SYSTEM
 
-    private fun String.toLibrarySortMode(): LibrarySortMode = LibrarySortMode.entries.firstOrNull { it.name == this } ?: LibrarySortMode.TITLE
+    private fun String.toLibrarySortMode(): LibrarySortMode =
+        LibrarySortMode.entries.firstOrNull { it.name == this } ?: LibrarySortMode.TITLE
 
     private object Keys {
         val REMEMBER_LAST_PLAYED_BOOK = booleanPreferencesKey("remember_last_played_book")

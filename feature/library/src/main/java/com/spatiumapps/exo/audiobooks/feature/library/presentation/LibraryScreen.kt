@@ -521,7 +521,6 @@ private fun AudiobooksTitleRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-
             Box {
                 IconButton(
                     onClick = { isFilterMenuExpanded = true },

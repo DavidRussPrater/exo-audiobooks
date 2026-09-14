@@ -1,6 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="player_title">Player</string>
+    <string name="player_title">Now Playing</string>
+    <string name="now_playing">Now Playing</string>
+    <string name="quick_controls">Quick Controls</string>
+    <string name="edit">EDIT</string>
+    <string name="sleep">SLEEP</string>
+    <string name="speed">SPEED</string>
+    <string name="chapters">CHAPTERS</string>
+    <string name="cast">CAST</string>
+    <string name="bookmarks">Bookmarks</string>
+    <string name="sleep_timer">Sleep Timer</string>
+    <string name="screen_lock">Screen Lock</string>
+    <string name="volume">Volume</string>
+    <string name="cast_guide">Cast Guide</string>
+    <string name="remaining_format">%1$s remaining</string>
+    <string name="quick_controls_footer_note">Swipe down to close or long press any icon to rearrange your most used tools.</string>
     <string name="player_label_title">Title: %1$s</string>
     <string name="player_label_author">Author: %1$s</string>
     <string name="player_label_chapter">Chapter: %1$s</string>
@@ -17,7 +31,7 @@
     <string name="player_forward_skip_seconds">Forward skip: %1$ds</string>
     <string name="player_previous_chapter">Prev Chapter</string>
     <string name="player_next_chapter">Next Chapter</string>
-    <string name="player_seek_backward">-30s</string>
+    <string name="player_seek_backward">-10s</string>
     <string name="player_seek_forward">+30s</string>
     <string name="player_pause">Pause</string>
     <string name="player_play">Play</string>

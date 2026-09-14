@@ -1046,9 +1046,7 @@ internal fun extractLeadingNumberFromTitle(text: String): Int? {
     return digits.toIntOrNull()
 }
 
-private fun List<Chapter>.firstSourceUriOrNull(): String? {
-    return asSequence().map { it.sourceUri }.firstOrNull()
-}
+private fun List<Chapter>.firstSourceUriOrNull(): String? = asSequence().map { it.sourceUri }.firstOrNull()
 
 private fun TraversalNode.isImageFile(): Boolean {
     val normalizedName = name.normalized()?.lowercase(Locale.US).orEmpty()
