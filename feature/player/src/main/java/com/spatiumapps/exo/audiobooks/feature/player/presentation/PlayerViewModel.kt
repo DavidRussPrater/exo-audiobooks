@@ -295,6 +295,16 @@ class PlayerViewModel
             playerEngine.seekBy(_uiState.value.seekForwardIncrementMs)
         }
 
+        fun onSeekTo(positionMs: Long) {
+            val state = _uiState.value
+            val chapterId = state.currentChapterId ?: return
+            val maximumPositionMs = state.durationMs.takeIf { it > 0L } ?: Long.MAX_VALUE
+            playerEngine.seekToChapter(
+                chapterId = chapterId,
+                positionMs = positionMs.coerceIn(0L, maximumPositionMs),
+            )
+        }
+
         fun onPreviousChapter() {
             val currentIndex = loadedChapters.indexOfFirst { it.id == _uiState.value.currentChapterId }
             if (currentIndex < 0) return

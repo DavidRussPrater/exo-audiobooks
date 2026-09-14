@@ -106,6 +106,7 @@ class MainActivity : ComponentActivity() {
                                     onNextChapter = playerViewModel::onNextChapter,
                                     onSeekBackward = playerViewModel::onSeekBack,
                                     onSeekForward = playerViewModel::onSeekForward,
+                                    onSeekTo = playerViewModel::onSeekTo,
                                     onTogglePlayPause = playerViewModel::onTogglePlayPause,
                                 )
                             }

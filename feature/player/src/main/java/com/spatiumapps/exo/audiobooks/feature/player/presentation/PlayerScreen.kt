@@ -66,9 +66,9 @@ fun PlayerScreen(
     onNextChapter: () -> Unit,
     onSeekBackward: () -> Unit,
     onSeekForward: () -> Unit,
+    onSeekTo: (Long) -> Unit,
     onTogglePlayPause: () -> Unit,
     modifier: Modifier = Modifier,
-    onSeekTo: (Long) -> Unit = {},
     onBackClick: () -> Unit = {},
     onMoreClick: () -> Unit = {},
 ) {
@@ -860,6 +860,7 @@ private fun PlayerScreenPreview() {
             onNextChapter = {},
             onSeekBackward = {},
             onSeekForward = {},
+            onSeekTo = {},
             onTogglePlayPause = {},
         )
     }
