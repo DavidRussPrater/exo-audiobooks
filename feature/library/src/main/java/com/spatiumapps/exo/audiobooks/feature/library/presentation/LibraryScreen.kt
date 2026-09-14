@@ -90,7 +90,9 @@ fun LibraryRoute(
         uiState = uiState,
         modifier = modifier,
         onOpenBook = onOpenBook,
-    ) { folderPicker.launch(null) }
+        onRefreshClick = viewModel::scanSavedRoots,
+        onSelectFolderClick = { folderPicker.launch(null) },
+    )
 }
 
 @Composable
@@ -98,6 +100,7 @@ fun LibraryScreen(
     modifier: Modifier = Modifier,
     uiState: LibraryUiState = LibraryUiState(),
     onOpenBook: (String) -> Unit = {},
+    onRefreshClick: () -> Unit = {},
     onSelectFolderClick: () -> Unit = {},
 ) {
     val books =
@@ -124,7 +127,7 @@ fun LibraryScreen(
         topBar = {
             LibraryTopAppBar(
                 onSearchClick = {},
-                onProfileClick = onSelectFolderClick,
+                onRefreshClick = onRefreshClick,
             )
         },
     ) { innerPadding ->
@@ -241,7 +244,7 @@ private fun EmptyLibraryState(
 @Composable
 private fun LibraryTopAppBar(
     onSearchClick: () -> Unit,
-    onProfileClick: () -> Unit,
+    onRefreshClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -293,11 +296,11 @@ private fun LibraryTopAppBar(
                         .size(40.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .clickable(onClick = onProfileClick),
+                        .clickable(onClick = onRefreshClick),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.outline_refresh_24),
-                    contentDescription = stringResource(R.string.profile_description),
+                    contentDescription = stringResource(R.string.scan_saved_folders),
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(20.dp),
                 )
