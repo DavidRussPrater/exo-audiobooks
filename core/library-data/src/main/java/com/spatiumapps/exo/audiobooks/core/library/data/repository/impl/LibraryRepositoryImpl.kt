@@ -58,8 +58,9 @@ class LibraryRepositoryImpl(
     }
 
     override fun observeLibrary(): Flow<List<LibraryItem>> =
-        audiobookDao.observeAll().map { entities ->
-            entities.map { entity ->
+        audiobookDao.observeAllWithProgress().map { items ->
+            items.map { item ->
+                val entity = item.audiobook
                 LibraryItem(
                     id = entity.id,
                     title = entity.title,
@@ -70,6 +71,9 @@ class LibraryRepositoryImpl(
                     coverUri = entity.coverUri,
                     totalDurationMs = entity.totalDurationMs,
                     lastScannedAtEpochMs = entity.lastScannedAtEpochMs,
+                    hasProgress = item.progressAudiobookId != null,
+                    positionMs = item.positionMs ?: 0L,
+                    isCompleted = item.isCompleted ?: false,
                 )
             }
         }

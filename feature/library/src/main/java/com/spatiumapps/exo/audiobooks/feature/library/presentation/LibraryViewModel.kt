@@ -7,6 +7,7 @@ import com.spatiumapps.exo.audiobooks.core.library.data.repository.LibraryReposi
 import com.spatiumapps.exo.audiobooks.core.model.Audiobook
 import com.spatiumapps.exo.audiobooks.core.model.LibrarySortMode
 import com.spatiumapps.exo.audiobooks.core.preferences.repository.UserPreferencesRepository
+import com.spatiumapps.exo.audiobooks.feature.library.presentation.model.AudiobookStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -117,6 +118,10 @@ class LibraryViewModel
             }
         }
 
+        fun updateFilterStatus(filterStatus: AudiobookStatus?) {
+            _uiState.update { it.copy(filterStatus = filterStatus) }
+        }
+
         fun updateSearchQuery(query: String) {
             _uiState.update { it.copy(searchQuery = query) }
         }
@@ -169,6 +174,7 @@ data class LibraryUiState(
     val libraryItems: List<LibraryItem> = emptyList(),
     val savedRootUris: List<String> = emptyList(),
     val sortMode: LibrarySortMode = LibrarySortMode.TITLE,
+    val filterStatus: AudiobookStatus? = null,
     val searchQuery: String = "",
     val isSearchActive: Boolean = false,
     val error: String? = null,

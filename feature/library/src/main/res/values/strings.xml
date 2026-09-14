@@ -32,4 +32,25 @@
     <string name="play_description">Play</string>
     <string name="pause_description">Pause</string>
     <string name="replay_30_description">Replay 30 seconds</string>
+    <string name="all_statuses">All Statuses</string>
+    <string name="status_new">New</string>
+    <string name="status_started">Started</string>
+    <string name="status_finished">Finished</string>
+    <string name="unknown_narrator">Unknown narrator</string>
+    <string name="percent_completed">%1$d%% completed</string>
+    <string name="narrated_by">%1$s • Narrated by %2$s</string>
+    <string name="chapter_number">Ch. %1$d</string>
+    <string name="duration_hours_minutes">%1$dh %2$dm</string>
+    <string name="duration_minutes">%1$dm</string>
+    <string name="library_status_summary">%1$s • %2$s</string>
+    <string name="library_author_summary">By Author Name • %1$s</string>
+    <string name="library_range_summary">%1$s–%2$s • %3$s</string>
+    <plurals name="audiobook_count">
+        <item quantity="one">%1$d Audiobook</item>
+        <item quantity="other">%1$d Audiobooks</item>
+    </plurals>
+    <plurals name="title_count">
+        <item quantity="one">%1$d title</item>
+        <item quantity="other">%1$d titles</item>
+    </plurals>
 </resources>

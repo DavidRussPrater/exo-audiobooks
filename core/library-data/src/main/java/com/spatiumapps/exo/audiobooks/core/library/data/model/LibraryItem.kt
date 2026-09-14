@@ -10,4 +10,7 @@ data class LibraryItem(
     val coverUri: String?,
     val totalDurationMs: Long,
     val lastScannedAtEpochMs: Long,
+    val hasProgress: Boolean = false,
+    val positionMs: Long = 0L,
+    val isCompleted: Boolean = false,
 )

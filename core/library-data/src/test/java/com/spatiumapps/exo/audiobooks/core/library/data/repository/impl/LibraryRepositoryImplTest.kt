@@ -411,6 +411,46 @@ class LibraryRepositoryImplTest {
         }
 
     @Test
+    fun `observeLibrary distinguishes saved zero position from new book`() =
+        runBlocking {
+            seedBook("book-1", "Book One")
+            repository.saveProgress(
+                ListeningProgress(
+                    audiobookId = "book-1",
+                    chapterId = "chapter-1",
+                    positionMs = 0L,
+                    updatedAtEpochMs = 100L,
+                ),
+            )
+
+            val item = repository.observeLibrary().first().single()
+
+            assertEquals(true, item.hasProgress)
+            assertEquals(0L, item.positionMs)
+        }
+
+    @Test
+    fun `observeLibrary exposes completed playback status`() =
+        runBlocking {
+            seedBook("book-1", "Book One")
+            repository.saveProgress(
+                progress =
+                    ListeningProgress(
+                        audiobookId = "book-1",
+                        chapterId = "chapter-1",
+                        positionMs = 42_000L,
+                        updatedAtEpochMs = 100L,
+                    ),
+                isCompleted = true,
+            )
+
+            val item = repository.observeLibrary().first().single()
+
+            assertEquals(true, item.hasProgress)
+            assertEquals(true, item.isCompleted)
+        }
+
+    @Test
     fun `getProgress returns only associated book progress`() =
         runBlocking {
             seedBooks(

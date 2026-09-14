@@ -412,6 +412,7 @@ class Media3PlayerEngine
             _snapshot.value =
                 PlayerSnapshot(
                     isPlaying = player.isPlaying,
+                    isEnded = player.playbackState == Player.STATE_ENDED,
                     positionMs = positionMs,
                     durationMs = durationMs,
                     currentChapterId = currentChapter?.id ?: player.currentMediaItem?.mediaId,

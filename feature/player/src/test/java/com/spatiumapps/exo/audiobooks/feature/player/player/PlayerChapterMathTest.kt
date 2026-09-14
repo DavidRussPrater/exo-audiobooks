@@ -3,14 +3,45 @@ package com.spatiumapps.exo.audiobooks.feature.player.player
 import com.spatiumapps.exo.audiobooks.core.model.AudiobookPlaybackPreferences
 import com.spatiumapps.exo.audiobooks.core.model.Chapter
 import com.spatiumapps.exo.audiobooks.core.preferences.model.UserPreferences
+import com.spatiumapps.exo.audiobooks.feature.player.presentation.calculateBookPosition
+import com.spatiumapps.exo.audiobooks.feature.player.presentation.resolveChapterForBookPosition
 import com.spatiumapps.exo.audiobooks.feature.player.presentation.resolveChapterForPosition
 import com.spatiumapps.exo.audiobooks.feature.player.presentation.resolveEffectivePlaybackPreferences
+import com.spatiumapps.exo.audiobooks.feature.player.presentation.resolvePositionWithinChapter
 import com.spatiumapps.exo.audiobooks.feature.player.presentation.resolvePreferredAudiobookId
 import com.spatiumapps.exo.audiobooks.feature.player.presentation.resolveResumeChapter
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class PlayerChapterMathTest {
+    @Test
+    fun `calculateBookPosition includes completed multi file chapters`() {
+        val chapters =
+            listOf(
+                chapter(id = "chapter-1", startPositionMs = 0L, durationMs = 10_000L),
+                chapter(id = "chapter-2", startPositionMs = 0L, durationMs = 12_000L),
+            )
+
+        val position = calculateBookPosition(chapters, "chapter-2", 3_000L)
+
+        assertEquals(13_000L, position)
+    }
+
+    @Test
+    fun `book position restores chapter and relative position`() {
+        val chapters =
+            listOf(
+                chapter(id = "chapter-1", startPositionMs = 0L, durationMs = 10_000L),
+                chapter(id = "chapter-2", startPositionMs = 10_000L, durationMs = 12_000L),
+            )
+
+        val chapter = resolveChapterForBookPosition(chapters, 13_000L)
+        val chapterPosition = resolvePositionWithinChapter(chapters, chapter?.id, 13_000L)
+
+        assertEquals("chapter-2", chapter?.id)
+        assertEquals(3_000L, chapterPosition)
+    }
+
     @Test
     fun `shouldSeekToPreviousChapter returns true near chapter start`() {
         val shouldGoToPrevious =

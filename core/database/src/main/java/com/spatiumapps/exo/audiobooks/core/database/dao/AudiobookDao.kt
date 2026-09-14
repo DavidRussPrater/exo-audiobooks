@@ -5,6 +5,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
 import com.spatiumapps.exo.audiobooks.core.database.entity.AudiobookEntity
+import com.spatiumapps.exo.audiobooks.core.database.model.AudiobookWithProgress
 import com.spatiumapps.exo.audiobooks.core.database.model.PopulatedAudiobook
 import kotlinx.coroutines.flow.Flow
 
@@ -15,6 +16,19 @@ interface AudiobookDao {
 
     @Query("SELECT * FROM audiobooks ORDER BY title")
     fun observeAll(): Flow<List<AudiobookEntity>>
+
+    @Query(
+        """
+        SELECT audiobooks.*,
+               playback_progress.audiobookId AS progressAudiobookId,
+               playback_progress.positionMs AS positionMs,
+               playback_progress.isCompleted AS isCompleted
+        FROM audiobooks
+        LEFT JOIN playback_progress ON audiobooks.id = playback_progress.audiobookId
+        ORDER BY audiobooks.title
+        """,
+    )
+    fun observeAllWithProgress(): Flow<List<AudiobookWithProgress>>
 
     @Query(
         """
@@ -34,7 +48,10 @@ interface AudiobookDao {
     suspend fun deleteMissingByIds(existingIds: List<String>)
 
     @Query("DELETE FROM audiobooks WHERE id NOT IN (:scannedIds) AND id LIKE :rootPattern")
-    suspend fun deleteMissingInRoots(scannedIds: List<String>, rootPattern: String)
+    suspend fun deleteMissingInRoots(
+        scannedIds: List<String>,
+        rootPattern: String,
+    )
 
     @Query("DELETE FROM audiobooks WHERE id LIKE :rootPattern")
     suspend fun deleteByRoot(rootPattern: String)

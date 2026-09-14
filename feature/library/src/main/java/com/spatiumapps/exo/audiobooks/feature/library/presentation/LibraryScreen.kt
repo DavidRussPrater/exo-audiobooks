@@ -1,5 +1,6 @@
 package com.spatiumapps.exo.audiobooks.feature.library.presentation
 
+import android.content.res.Resources
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,6 +24,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,6 +36,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,7 +46,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -54,23 +62,9 @@ import coil.compose.SubcomposeAsyncImage
 import com.spatiumapps.exo.audiobooks.core.library.data.model.LibraryItem
 import com.spatiumapps.exo.audiobooks.core.model.LibrarySortMode
 import com.spatiumapps.exo.audiobooks.feature.library.R
+import com.spatiumapps.exo.audiobooks.feature.library.presentation.model.AudiobookStatus
+import com.spatiumapps.exo.audiobooks.feature.library.presentation.model.AudiobookUiModel
 import com.spatiumapps.exo.audiobooks.ui.theme.ExoAudiobooksTheme
-
-data class AudiobookUiModel(
-    val id: String,
-    val groupLetter: String,
-    val groupTitleCount: String,
-    val title: String,
-    val author: String,
-    val narrator: String,
-    val duration: String,
-    val coverUri: String? = null,
-    val progressText: String? = null,
-    val progressPercentage: Float? = null,
-    val isDownloaded: Boolean = false,
-    val isPlaying: Boolean = false,
-    val progressColor: Color = Color(0xFFE5C158),
-)
 
 @Composable
 fun LibraryRoute(
@@ -95,6 +89,7 @@ fun LibraryRoute(
         modifier = modifier,
         onOpenBook = onOpenBook,
         onSortModeChange = viewModel::updateSortMode,
+        onFilterStatusChange = viewModel::updateFilterStatus,
         onSearchQueryChange = viewModel::updateSearchQuery,
         onToggleSearchActive = viewModel::toggleSearchActive,
         onRefreshClick = viewModel::scanSavedRoots,
@@ -108,36 +103,37 @@ fun LibraryScreen(
     uiState: LibraryUiState = LibraryUiState(),
     onOpenBook: (String) -> Unit = {},
     onSortModeChange: (LibrarySortMode) -> Unit = {},
+    onFilterStatusChange: (AudiobookStatus?) -> Unit = {},
     onSearchQueryChange: (String) -> Unit = {},
     onToggleSearchActive: (Boolean) -> Unit = {},
     onRefreshClick: () -> Unit = {},
     onSelectFolderClick: () -> Unit = {},
 ) {
     val selectedSortMode = uiState.sortMode
+    val resources = LocalContext.current.resources
 
-    val rawBooks =
-        if (uiState.libraryItems.isNotEmpty()) {
-            processLibraryItems(uiState.libraryItems, selectedSortMode)
-        } else {
-            processSampleBooks(selectedSortMode)
-        }
+    val rawBooks = processLibraryItems(uiState.libraryItems, selectedSortMode, resources)
 
-    val books = filterBooks(rawBooks, uiState.searchQuery)
+    val books = filterBooks(rawBooks, uiState.filterStatus, uiState.searchQuery)
 
     val (startLetter, endLetter) = getLetterRange(books)
+    val audiobookCount = pluralStringResource(R.plurals.audiobook_count, books.size, books.size)
     val sortSummary =
         if (uiState.searchQuery.isNotBlank()) {
             stringResource(
                 R.string.search_summary_format,
                 uiState.searchQuery.trim(),
                 books.size,
-                if (books.size == 1) "Audiobook" else "Audiobooks",
+                audiobookCount,
             )
+        } else if (uiState.filterStatus != null) {
+            val statusLabel = statusLabel(uiState.filterStatus)
+            stringResource(R.string.library_status_summary, statusLabel, audiobookCount)
         } else if (books.isNotEmpty()) {
             if (selectedSortMode == LibrarySortMode.BY_AUTHOR) {
-                "By Author Name • ${books.size} ${if (books.size == 1) "Audiobook" else "Audiobooks"}"
+                stringResource(R.string.library_author_summary, audiobookCount)
             } else {
-                "$startLetter–$endLetter • ${books.size} ${if (books.size == 1) "Audiobook" else "Audiobooks"}"
+                stringResource(R.string.library_range_summary, startLetter, endLetter, audiobookCount)
             }
         } else {
             stringResource(R.string.sort_range_summary)
@@ -178,7 +174,11 @@ fun LibraryScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                SortSummaryRow(summaryText = sortSummary)
+                SortSummaryRow(
+                    summaryText = sortSummary,
+                    activeFilterStatus = uiState.filterStatus,
+                    onFilterStatusChange = onFilterStatusChange,
+                )
 
                 Spacer(modifier = Modifier.height(16.dp))
 
@@ -219,7 +219,7 @@ fun LibraryScreen(
                     title = activeBook.title,
                     author = activeBook.author,
                     coverUri = activeBook.coverUri,
-                    chapter = "Ch. 1",
+                    chapter = stringResource(R.string.chapter_number, 1),
                     onPlayPauseClick = {},
                     onReplayClick = {},
                     modifier =
@@ -232,6 +232,14 @@ fun LibraryScreen(
         }
     }
 }
+
+@Composable
+private fun statusLabel(status: AudiobookStatus): String =
+    when (status) {
+        AudiobookStatus.NEW -> stringResource(R.string.status_new)
+        AudiobookStatus.STARTED -> stringResource(R.string.status_started)
+        AudiobookStatus.FINISHED -> stringResource(R.string.status_finished)
+    }
 
 @Composable
 private fun EmptySearchResultState(
@@ -539,8 +547,12 @@ private fun SortOptionChip(
 @Composable
 private fun SortSummaryRow(
     summaryText: String,
+    activeFilterStatus: AudiobookStatus?,
+    onFilterStatusChange: (AudiobookStatus?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var isFilterMenuExpanded by remember { mutableStateOf(false) }
+
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -574,21 +586,80 @@ private fun SortSummaryRow(
             }
         }
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = summaryText,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Icon(
-                painter = painterResource(R.drawable.ic_filter_list),
-                contentDescription = stringResource(R.string.filter_description),
-                tint = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.size(20.dp),
-            )
+        Box {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.clickable { isFilterMenuExpanded = true },
+            ) {
+                Text(
+                    text = summaryText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Surface(
+                    shape = CircleShape,
+                    color =
+                        if (activeFilterStatus != null) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            Color.Transparent
+                        },
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_filter_list),
+                        contentDescription = stringResource(R.string.filter_description),
+                        tint =
+                            if (activeFilterStatus != null) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onBackground
+                            },
+                        modifier =
+                            Modifier
+                                .padding(4.dp)
+                                .size(20.dp),
+                    )
+                }
+            }
+
+            DropdownMenu(
+                expanded = isFilterMenuExpanded,
+                onDismissRequest = { isFilterMenuExpanded = false },
+                modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            ) {
+                (listOf(null) + AudiobookStatus.entries).forEach { status ->
+                    val isSelected = activeFilterStatus == status
+                    val label =
+                        when (status) {
+                            null -> stringResource(R.string.all_statuses)
+                            AudiobookStatus.NEW -> stringResource(R.string.status_new)
+                            AudiobookStatus.STARTED -> stringResource(R.string.status_started)
+                            AudiobookStatus.FINISHED -> stringResource(R.string.status_finished)
+                        }
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = label,
+                                style =
+                                    MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    ),
+                                color =
+                                    if (isSelected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                            )
+                        },
+                        onClick = {
+                            onFilterStatusChange(status)
+                            isFilterMenuExpanded = false
+                        },
+                    )
+                }
+            }
         }
     }
 }
@@ -713,7 +784,6 @@ private fun AudiobookCard(
                 title = book.title,
                 coverUri = book.coverUri,
                 progressPercentage = book.progressPercentage,
-                progressColor = book.progressColor,
                 modifier = Modifier.size(76.dp),
             )
 
@@ -735,7 +805,7 @@ private fun AudiobookCard(
                 )
 
                 Text(
-                    text = "${book.author} • Narrated by ${book.narrator}",
+                    text = stringResource(R.string.narrated_by, book.author, book.narrator),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -771,39 +841,63 @@ private fun AudiobookCard(
                         }
                     }
 
-                    if (book.isDownloaded) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    when (book.status) {
+                        AudiobookStatus.FINISHED -> {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.tertiaryContainer,
                             ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_check),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.size(12.dp),
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_check),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        modifier = Modifier.size(12.dp),
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.status_finished),
+                                        style =
+                                            MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.Bold,
+                                            ),
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    )
+                                }
+                            }
+                        }
+
+                        AudiobookStatus.STARTED -> {
+                            book.progressText?.let { progressText ->
                                 Text(
-                                    text = stringResource(R.string.downloaded),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    text = progressText,
+                                    style =
+                                        MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
+                                    color = MaterialTheme.colorScheme.tertiary,
                                 )
                             }
                         }
-                    } else {
-                        book.progressText?.let { progressText ->
-                            Text(
-                                text = progressText,
-                                style =
-                                    MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                color = book.progressColor,
-                            )
+
+                        AudiobookStatus.NEW -> {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.status_new),
+                                    style =
+                                        MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -847,7 +941,6 @@ private fun BookCover(
     modifier: Modifier = Modifier,
     coverUri: String? = null,
     progressPercentage: Float? = null,
-    progressColor: Color = Color(0xFFE5C158),
 ) {
     Box(
         modifier = modifier.clip(RoundedCornerShape(12.dp)),
@@ -883,7 +976,7 @@ private fun BookCover(
                         Modifier
                             .fillMaxWidth(progressPercentage)
                             .fillMaxHeight()
-                            .background(progressColor),
+                            .background(MaterialTheme.colorScheme.tertiary),
                 )
             }
         }
@@ -934,9 +1027,9 @@ private fun FallbackCoverPlaceholder(
 private fun FloatingMiniPlayer(
     title: String,
     author: String,
+    chapter: String,
     modifier: Modifier = Modifier,
     coverUri: String? = null,
-    chapter: String = "Ch. 1",
     onPlayPauseClick: () -> Unit = {},
     onReplayClick: () -> Unit = {},
 ) {
@@ -953,7 +1046,6 @@ private fun FloatingMiniPlayer(
                 title = title,
                 coverUri = coverUri,
                 progressPercentage = 0.74f,
-                progressColor = Color(0xFFE5C158),
                 modifier = Modifier.size(44.dp),
             )
 
@@ -970,7 +1062,7 @@ private fun FloatingMiniPlayer(
                             letterSpacing = 0.5.sp,
                             fontSize = 10.sp,
                         ),
-                    color = Color(0xFFE5C158),
+                    color = MaterialTheme.colorScheme.tertiary,
                 )
                 Text(
                     text = title,
@@ -1023,102 +1115,144 @@ private fun FloatingMiniPlayer(
 
 private fun filterBooks(
     books: List<AudiobookUiModel>,
+    filterStatus: AudiobookStatus?,
     searchQuery: String,
 ): List<AudiobookUiModel> {
-    if (searchQuery.isBlank()) return books
-    val query = searchQuery.trim().lowercase()
-    return books.filter { book ->
-        book.title.lowercase().contains(query) || book.author.lowercase().contains(query)
+    var result = books
+
+    result =
+        filterStatus?.let { status -> result.filter { it.status == status } } ?: result
+
+    if (searchQuery.isNotBlank()) {
+        val query = searchQuery.trim().lowercase()
+        result =
+            result.filter { book ->
+                book.title.lowercase().contains(query) || book.author.lowercase().contains(query)
+            }
     }
+
+    return result
 }
 
 private fun processLibraryItems(
     items: List<LibraryItem>,
     sortMode: LibrarySortMode,
+    resources: Resources,
 ): List<AudiobookUiModel> {
     if (items.isEmpty()) return emptyList()
+    val unknownAuthor = resources.getString(R.string.unknown_author)
 
     val sorted =
         when (sortMode) {
-            LibrarySortMode.TITLE -> items.sortedBy { it.title.lowercase() }
-            LibrarySortMode.AUTHOR_LETTER -> items.sortedBy { (it.author ?: "Unknown Author").lowercase() }
-            LibrarySortMode.BY_AUTHOR ->
+            LibrarySortMode.TITLE -> {
+                items.sortedBy { it.title.lowercase() }
+            }
+
+            LibrarySortMode.AUTHOR_LETTER -> {
+                items.sortedBy { (it.author ?: unknownAuthor).lowercase() }
+            }
+
+            LibrarySortMode.BY_AUTHOR -> {
                 items.sortedWith(
-                    compareBy<LibraryItem> { (it.author ?: "Unknown Author").lowercase() }
+                    compareBy<LibraryItem> { (it.author ?: unknownAuthor).lowercase() }
                         .thenBy { it.title.lowercase() },
                 )
+            }
         }
 
     val grouped =
         sorted.groupBy { item ->
             when (sortMode) {
-                LibrarySortMode.TITLE -> item.title.trimStart().firstOrNull()?.uppercaseChar()?.toString() ?: "#"
-                LibrarySortMode.AUTHOR_LETTER -> (item.author ?: "Unknown Author").trimStart().firstOrNull()?.uppercaseChar()?.toString() ?: "U"
-                LibrarySortMode.BY_AUTHOR -> item.author ?: "Unknown Author"
+                LibrarySortMode.TITLE -> {
+                    item.title
+                        .trimStart()
+                        .firstOrNull()
+                        ?.uppercaseChar()
+                        ?.toString()
+                        ?: "#"
+                }
+
+                LibrarySortMode.AUTHOR_LETTER -> {
+                    (item.author ?: unknownAuthor)
+                        .trimStart()
+                        .firstOrNull()
+                        ?.uppercaseChar()
+                        ?.toString()
+                        ?: "U"
+                }
+
+                LibrarySortMode.BY_AUTHOR -> {
+                    item.author ?: unknownAuthor
+                }
             }
         }
 
     return sorted.map { item ->
         val groupHeader =
             when (sortMode) {
-                LibrarySortMode.TITLE -> item.title.trimStart().firstOrNull()?.uppercaseChar()?.toString() ?: "#"
-                LibrarySortMode.AUTHOR_LETTER -> (item.author ?: "Unknown Author").trimStart().firstOrNull()?.uppercaseChar()?.toString() ?: "U"
-                LibrarySortMode.BY_AUTHOR -> item.author ?: "Unknown Author"
+                LibrarySortMode.TITLE -> {
+                    item.title
+                        .trimStart()
+                        .firstOrNull()
+                        ?.uppercaseChar()
+                        ?.toString()
+                        ?: "#"
+                }
+
+                LibrarySortMode.AUTHOR_LETTER -> {
+                    (item.author ?: unknownAuthor)
+                        .trimStart()
+                        .firstOrNull()
+                        ?.uppercaseChar()
+                        ?.toString()
+                        ?: "U"
+                }
+
+                LibrarySortMode.BY_AUTHOR -> {
+                    item.author ?: unknownAuthor
+                }
             }
         val count = grouped[groupHeader]?.size ?: 1
-        val groupTitleCount = if (count == 1) "1 title" else "$count titles"
+        val groupTitleCount = resources.getQuantityString(R.plurals.title_count, count, count)
+
+        val status: AudiobookStatus
+        val progressText: String
+        val progressPercentage: Float?
+
+        if (item.isCompleted) {
+            status = AudiobookStatus.FINISHED
+            progressText = resources.getString(R.string.status_finished)
+            progressPercentage = 1f
+        } else if (item.hasProgress) {
+            status = AudiobookStatus.STARTED
+            val pct = (item.positionMs.toFloat() / item.totalDurationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
+            val pctInt = (pct * 100).toInt()
+            progressText =
+                if (pctInt > 0) {
+                    resources.getString(R.string.percent_completed, pctInt)
+                } else {
+                    resources.getString(R.string.status_started)
+                }
+            progressPercentage = pct
+        } else {
+            status = AudiobookStatus.NEW
+            progressText = resources.getString(R.string.status_new)
+            progressPercentage = null
+        }
 
         AudiobookUiModel(
             id = item.id,
             groupLetter = groupHeader,
             groupTitleCount = groupTitleCount,
             title = item.title,
-            author = item.author ?: "Unknown Author",
-            narrator = item.narrator ?: "Unknown Narrator",
-            duration = formatDuration(item.totalDurationMs),
+            author = item.author ?: unknownAuthor,
+            narrator = item.narrator ?: resources.getString(R.string.unknown_narrator),
+            duration = formatDuration(item.totalDurationMs, resources),
             coverUri = item.coverUri,
-            progressText = null,
-            progressPercentage = null,
-            isDownloaded = true,
+            status = status,
+            progressText = progressText,
+            progressPercentage = progressPercentage,
             isPlaying = false,
-        )
-    }
-}
-
-private fun processSampleBooks(sortMode: LibrarySortMode): List<AudiobookUiModel> {
-    val sorted =
-        when (sortMode) {
-            LibrarySortMode.TITLE -> sampleAudiobooks.sortedBy { it.title.lowercase() }
-            LibrarySortMode.AUTHOR_LETTER -> sampleAudiobooks.sortedBy { it.author.lowercase() }
-            LibrarySortMode.BY_AUTHOR ->
-                sampleAudiobooks.sortedWith(
-                    compareBy<AudiobookUiModel> { it.author.lowercase() }
-                        .thenBy { it.title.lowercase() },
-                )
-        }
-
-    val grouped =
-        sorted.groupBy { item ->
-            when (sortMode) {
-                LibrarySortMode.TITLE -> item.title.trimStart().firstOrNull()?.uppercaseChar()?.toString() ?: "#"
-                LibrarySortMode.AUTHOR_LETTER -> item.author.trimStart().firstOrNull()?.uppercaseChar()?.toString() ?: "U"
-                LibrarySortMode.BY_AUTHOR -> item.author
-            }
-        }
-
-    return sorted.map { item ->
-        val groupHeader =
-            when (sortMode) {
-                LibrarySortMode.TITLE -> item.title.trimStart().firstOrNull()?.uppercaseChar()?.toString() ?: "#"
-                LibrarySortMode.AUTHOR_LETTER -> item.author.trimStart().firstOrNull()?.uppercaseChar()?.toString() ?: "U"
-                LibrarySortMode.BY_AUTHOR -> item.author
-            }
-        val count = grouped[groupHeader]?.size ?: 1
-        val groupTitleCount = if (count == 1) "1 title" else "$count titles"
-
-        item.copy(
-            groupLetter = groupHeader,
-            groupTitleCount = groupTitleCount,
         )
     }
 }
@@ -1130,101 +1264,25 @@ private fun getLetterRange(books: List<AudiobookUiModel>): Pair<String, String> 
     return Pair(start, end)
 }
 
-private fun formatDuration(durationMs: Long): String {
-    if (durationMs <= 0L) return "0m"
+private fun formatDuration(
+    durationMs: Long,
+    resources: Resources,
+): String {
+    if (durationMs <= 0L) return resources.getString(R.string.duration_minutes, 0L)
     val totalMinutes = durationMs / (1000 * 60)
     val hours = totalMinutes / 60
     val minutes = totalMinutes % 60
-    return if (hours > 0) "${hours}h ${minutes}m" else "${minutes}m"
+    return if (hours > 0) {
+        resources.getString(R.string.duration_hours_minutes, hours, minutes)
+    } else {
+        resources.getString(R.string.duration_minutes, minutes)
+    }
 }
-
-private val sampleAudiobooks =
-    listOf(
-        AudiobookUiModel(
-            id = "1",
-            groupLetter = "P",
-            groupTitleCount = "1 title",
-            title = "Project Hail Mary",
-            author = "Andy Weir",
-            narrator = "Ray Porter",
-            duration = "16h 10m",
-            progressText = "74% completed",
-            progressPercentage = 0.74f,
-            isPlaying = true,
-            progressColor = Color(0xFFE5C158),
-        ),
-        AudiobookUiModel(
-            id = "2",
-            groupLetter = "S",
-            groupTitleCount = "1 title",
-            title = "Shadows of Neon",
-            author = "Eliza Reid",
-            narrator = "Marcus Th...",
-            duration = "11h 15m",
-            isDownloaded = true,
-        ),
-        AudiobookUiModel(
-            id = "3",
-            groupLetter = "T",
-            groupTitleCount = "3 titles",
-            title = "The Aegis Pathfinder",
-            author = "Eliza Reid",
-            narrator = "A.J. Thorne",
-            duration = "14h 20m",
-            progressText = "42% completed",
-            progressPercentage = 0.42f,
-            progressColor = Color(0xFFE5C158),
-        ),
-        AudiobookUiModel(
-            id = "4",
-            groupLetter = "T",
-            groupTitleCount = "3 titles",
-            title = "The Martian",
-            author = "Andy Weir",
-            narrator = "R.C. Bray",
-            duration = "10h 59m",
-            progressText = "Not started",
-            progressColor = Color(0xFFA6A0B2),
-        ),
-        AudiobookUiModel(
-            id = "5",
-            groupLetter = "T",
-            groupTitleCount = "3 titles",
-            title = "The Veiled Gate: Book One",
-            author = "Katherine Shore",
-            narrator = "Kat...",
-            duration = "19h 45m",
-            progressText = "88% completed",
-            progressPercentage = 0.88f,
-            progressColor = Color(0xFFD0BCFF),
-        ),
-        AudiobookUiModel(
-            id = "6",
-            groupLetter = "W",
-            groupTitleCount = "1 title",
-            title = "Whispers of Elyria",
-            author = "Katherine Shore",
-            narrator = "Kat...",
-            duration = "15h 22m",
-            progressText = "Queued next",
-            progressColor = Color(0xFFA6A0B2),
-        ),
-        AudiobookUiModel(
-            id = "7",
-            groupLetter = "A",
-            groupTitleCount = "1 title",
-            title = "Artemis",
-            author = "Andy Weir",
-            narrator = "Rosario Dawson",
-            duration = "8h 50m",
-            isDownloaded = true,
-        ),
-    )
 
 @PreviewLightDark
 @Composable
 private fun LibraryScreenPreview() {
     ExoAudiobooksTheme {
-        LibraryScreen()
+        LibraryScreen(uiState = libraryPreviewUiState)
     }
 }

@@ -37,6 +37,7 @@ interface PlayerEngine {
 
 data class PlayerSnapshot(
     val isPlaying: Boolean = false,
+    val isEnded: Boolean = false,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val currentChapterId: String? = null,
