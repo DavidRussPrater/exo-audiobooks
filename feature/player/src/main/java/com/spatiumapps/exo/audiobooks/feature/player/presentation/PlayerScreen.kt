@@ -61,6 +61,7 @@ import java.util.Locale
 fun PlayerScreen(
     uiState: PlayerUiState,
     onSetBookPlaybackSpeed: (Float) -> Unit,
+    onClearBookPlaybackSpeedOverride: () -> Unit,
     onPreviousChapter: () -> Unit,
     onNextChapter: () -> Unit,
     onSeekBackward: () -> Unit,
