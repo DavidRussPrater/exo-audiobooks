@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.spatiumapps.exo.audiobooks.core.library.data.model.LibraryItem
 import com.spatiumapps.exo.audiobooks.core.library.data.repository.LibraryRepository
 import com.spatiumapps.exo.audiobooks.core.model.Audiobook
+import com.spatiumapps.exo.audiobooks.core.model.LibrarySortMode
+import com.spatiumapps.exo.audiobooks.core.preferences.repository.UserPreferencesRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,6 +20,7 @@ class LibraryViewModel
     @Inject
     constructor(
         private val libraryRepository: LibraryRepository,
+        private val userPreferencesRepository: UserPreferencesRepository,
     ) : ViewModel() {
         private val _uiState = MutableStateFlow(LibraryUiState())
         val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
@@ -25,6 +28,7 @@ class LibraryViewModel
         init {
             observeSavedRoots()
             observeLibrary()
+            observeUserPreferences()
         }
 
         private fun scanSummary(
@@ -107,6 +111,12 @@ class LibraryViewModel
             }
         }
 
+        fun updateSortMode(sortMode: LibrarySortMode) {
+            viewModelScope.launch {
+                userPreferencesRepository.updateLibrarySortMode(sortMode)
+            }
+        }
+
         private fun observeSavedRoots() {
             viewModelScope.launch {
                 libraryRepository.observeLibraryRoots().collect { roots ->
@@ -126,6 +136,16 @@ class LibraryViewModel
                 }
             }
         }
+
+        private fun observeUserPreferences() {
+            viewModelScope.launch {
+                userPreferencesRepository.observePreferences().collect { prefs ->
+                    _uiState.update {
+                        it.copy(sortMode = prefs.librarySortMode)
+                    }
+                }
+            }
+        }
     }
 
 data class LibraryUiState(
@@ -135,5 +155,6 @@ data class LibraryUiState(
     val scannedBooks: List<Audiobook> = emptyList(),
     val libraryItems: List<LibraryItem> = emptyList(),
     val savedRootUris: List<String> = emptyList(),
+    val sortMode: LibrarySortMode = LibrarySortMode.TITLE,
     val error: String? = null,
 )

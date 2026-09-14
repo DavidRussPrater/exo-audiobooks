@@ -50,7 +50,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.SubcomposeAsyncImage
 import com.spatiumapps.exo.audiobooks.core.library.data.model.LibraryItem
+import com.spatiumapps.exo.audiobooks.core.model.LibrarySortMode
 import com.spatiumapps.exo.audiobooks.feature.library.R
+import com.spatiumapps.exo.audiobooks.ui.theme.ExoAudiobooksTheme
 
 data class AudiobookUiModel(
     val id: String,
@@ -90,6 +92,7 @@ fun LibraryRoute(
         uiState = uiState,
         modifier = modifier,
         onOpenBook = onOpenBook,
+        onSortModeChange = viewModel::updateSortMode,
         onRefreshClick = viewModel::scanSavedRoots,
         onSelectFolderClick = { folderPicker.launch(null) },
     )
@@ -100,20 +103,27 @@ fun LibraryScreen(
     modifier: Modifier = Modifier,
     uiState: LibraryUiState = LibraryUiState(),
     onOpenBook: (String) -> Unit = {},
+    onSortModeChange: (LibrarySortMode) -> Unit = {},
     onRefreshClick: () -> Unit = {},
     onSelectFolderClick: () -> Unit = {},
 ) {
+    val selectedSortMode = uiState.sortMode
+
     val books =
         if (uiState.libraryItems.isNotEmpty()) {
-            processLibraryItems(uiState.libraryItems)
+            processLibraryItems(uiState.libraryItems, selectedSortMode)
         } else {
-            sampleAudiobooks
+            processSampleBooks(selectedSortMode)
         }
 
     val (startLetter, endLetter) = getLetterRange(books)
     val sortSummary =
         if (books.isNotEmpty()) {
-            "$startLetter–$endLetter • ${books.size} ${if (books.size == 1) "Audiobook" else "Audiobooks"}"
+            if (selectedSortMode == LibrarySortMode.BY_AUTHOR) {
+                "By Author Name • ${books.size} ${if (books.size == 1) "Audiobook" else "Audiobooks"}"
+            } else {
+                "$startLetter–$endLetter • ${books.size} ${if (books.size == 1) "Audiobook" else "Audiobooks"}"
+            }
         } else {
             stringResource(R.string.sort_range_summary)
         }
@@ -144,8 +154,8 @@ fun LibraryScreen(
                         .padding(horizontal = 16.dp),
             ) {
                 AudiobooksTitleRow(
-                    onTitleSortClick = {},
-                    onAuthorSortClick = {},
+                    selectedSortMode = selectedSortMode,
+                    onSortModeChange = onSortModeChange,
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -172,6 +182,7 @@ fun LibraryScreen(
                 } else {
                     AudiobooksList(
                         books = books,
+                        isFullAuthorHeader = (selectedSortMode == LibrarySortMode.BY_AUTHOR),
                         onOpenBook = onOpenBook,
                         modifier = Modifier.weight(1f),
                     )
@@ -311,8 +322,8 @@ private fun LibraryTopAppBar(
 
 @Composable
 private fun AudiobooksTitleRow(
-    onTitleSortClick: () -> Unit,
-    onAuthorSortClick: () -> Unit,
+    selectedSortMode: LibrarySortMode,
+    onSortModeChange: (LibrarySortMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -320,74 +331,82 @@ private fun AudiobooksTitleRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = modifier.fillMaxWidth(),
     ) {
+
         Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = stringResource(R.string.audiobooks),
-                style =
-                    MaterialTheme.typography.headlineMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                    ),
-                color = MaterialTheme.colorScheme.onBackground,
+            SortOptionChip(
+                label = stringResource(R.string.title_sort),
+                iconRes = R.drawable.ic_sort_az,
+                isSelected = selectedSortMode == LibrarySortMode.TITLE,
+                onClick = { onSortModeChange(LibrarySortMode.TITLE) },
+            )
+
+            SortOptionChip(
+                label = stringResource(R.string.author_sort),
+                iconRes = R.drawable.ic_person,
+                isSelected = selectedSortMode == LibrarySortMode.AUTHOR_LETTER,
+                onClick = { onSortModeChange(LibrarySortMode.AUTHOR_LETTER) },
+            )
+
+            SortOptionChip(
+                label = stringResource(R.string.by_author_sort),
+                iconRes = R.drawable.ic_person,
+                isSelected = selectedSortMode == LibrarySortMode.BY_AUTHOR,
+                onClick = { onSortModeChange(LibrarySortMode.BY_AUTHOR) },
             )
         }
+    }
+}
 
+@Composable
+private fun SortOptionChip(
+    label: String,
+    iconRes: Int,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color =
+            if (isSelected) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainer
+            },
+        modifier = modifier.clickable(onClick = onClick),
+    ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
         ) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.clickable(onClick = onTitleSortClick),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_sort_az),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.title_sort),
-                        style =
-                            MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
-            }
-
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier.clickable(onClick = onAuthorSortClick),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_person),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.author_sort),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint =
+                    if (isSelected) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = label,
+                style =
+                    MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    ),
+                color =
+                    if (isSelected) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+            )
         }
     }
 }
@@ -452,6 +471,7 @@ private fun SortSummaryRow(
 @Composable
 private fun AudiobooksList(
     books: List<AudiobookUiModel>,
+    isFullAuthorHeader: Boolean,
     onOpenBook: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -468,6 +488,7 @@ private fun AudiobooksList(
                     AlphabetGroupHeader(
                         letter = book.groupLetter,
                         titleCount = book.groupTitleCount,
+                        isFullText = isFullAuthorHeader,
                     )
                 }
             }
@@ -486,6 +507,7 @@ private fun AlphabetGroupHeader(
     letter: String,
     titleCount: String,
     modifier: Modifier = Modifier,
+    isFullText: Boolean = false,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -495,22 +517,39 @@ private fun AlphabetGroupHeader(
                 .fillMaxWidth()
                 .padding(vertical = 8.dp),
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier =
-                Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-        ) {
-            Text(
-                text = letter,
-                style =
-                    MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                    ),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+        if (isFullText) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Text(
+                    text = letter,
+                    style =
+                        MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                        ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        } else {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier =
+                    Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            ) {
+                Text(
+                    text = letter,
+                    style =
+                        MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                        ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
         }
 
         HorizontalDivider(
@@ -857,32 +896,45 @@ private fun FloatingMiniPlayer(
     }
 }
 
-private fun processLibraryItems(items: List<LibraryItem>): List<AudiobookUiModel> {
+private fun processLibraryItems(
+    items: List<LibraryItem>,
+    sortMode: LibrarySortMode,
+): List<AudiobookUiModel> {
     if (items.isEmpty()) return emptyList()
 
-    val sorted = items.sortedBy { it.title.lowercase() }
+    val sorted =
+        when (sortMode) {
+            LibrarySortMode.TITLE -> items.sortedBy { it.title.lowercase() }
+            LibrarySortMode.AUTHOR_LETTER -> items.sortedBy { (it.author ?: "Unknown Author").lowercase() }
+            LibrarySortMode.BY_AUTHOR ->
+                items.sortedWith(
+                    compareBy<LibraryItem> { (it.author ?: "Unknown Author").lowercase() }
+                        .thenBy { it.title.lowercase() },
+                )
+        }
+
     val grouped =
-        sorted.groupBy {
-            it.title
-                .trimStart()
-                .firstOrNull()
-                ?.uppercaseChar()
-                ?.toString() ?: "#"
+        sorted.groupBy { item ->
+            when (sortMode) {
+                LibrarySortMode.TITLE -> item.title.trimStart().firstOrNull()?.uppercaseChar()?.toString() ?: "#"
+                LibrarySortMode.AUTHOR_LETTER -> (item.author ?: "Unknown Author").trimStart().firstOrNull()?.uppercaseChar()?.toString() ?: "U"
+                LibrarySortMode.BY_AUTHOR -> item.author ?: "Unknown Author"
+            }
         }
 
     return sorted.map { item ->
-        val groupLetter =
-            item.title
-                .trimStart()
-                .firstOrNull()
-                ?.uppercaseChar()
-                ?.toString() ?: "#"
-        val count = grouped[groupLetter]?.size ?: 1
+        val groupHeader =
+            when (sortMode) {
+                LibrarySortMode.TITLE -> item.title.trimStart().firstOrNull()?.uppercaseChar()?.toString() ?: "#"
+                LibrarySortMode.AUTHOR_LETTER -> (item.author ?: "Unknown Author").trimStart().firstOrNull()?.uppercaseChar()?.toString() ?: "U"
+                LibrarySortMode.BY_AUTHOR -> item.author ?: "Unknown Author"
+            }
+        val count = grouped[groupHeader]?.size ?: 1
         val groupTitleCount = if (count == 1) "1 title" else "$count titles"
 
         AudiobookUiModel(
             id = item.id,
-            groupLetter = groupLetter,
+            groupLetter = groupHeader,
             groupTitleCount = groupTitleCount,
             title = item.title,
             author = item.author ?: "Unknown Author",
@@ -893,6 +945,44 @@ private fun processLibraryItems(items: List<LibraryItem>): List<AudiobookUiModel
             progressPercentage = null,
             isDownloaded = true,
             isPlaying = false,
+        )
+    }
+}
+
+private fun processSampleBooks(sortMode: LibrarySortMode): List<AudiobookUiModel> {
+    val sorted =
+        when (sortMode) {
+            LibrarySortMode.TITLE -> sampleAudiobooks.sortedBy { it.title.lowercase() }
+            LibrarySortMode.AUTHOR_LETTER -> sampleAudiobooks.sortedBy { it.author.lowercase() }
+            LibrarySortMode.BY_AUTHOR ->
+                sampleAudiobooks.sortedWith(
+                    compareBy<AudiobookUiModel> { it.author.lowercase() }
+                        .thenBy { it.title.lowercase() },
+                )
+        }
+
+    val grouped =
+        sorted.groupBy { item ->
+            when (sortMode) {
+                LibrarySortMode.TITLE -> item.title.trimStart().firstOrNull()?.uppercaseChar()?.toString() ?: "#"
+                LibrarySortMode.AUTHOR_LETTER -> item.author.trimStart().firstOrNull()?.uppercaseChar()?.toString() ?: "U"
+                LibrarySortMode.BY_AUTHOR -> item.author
+            }
+        }
+
+    return sorted.map { item ->
+        val groupHeader =
+            when (sortMode) {
+                LibrarySortMode.TITLE -> item.title.trimStart().firstOrNull()?.uppercaseChar()?.toString() ?: "#"
+                LibrarySortMode.AUTHOR_LETTER -> item.author.trimStart().firstOrNull()?.uppercaseChar()?.toString() ?: "U"
+                LibrarySortMode.BY_AUTHOR -> item.author
+            }
+        val count = grouped[groupHeader]?.size ?: 1
+        val groupTitleCount = if (count == 1) "1 title" else "$count titles"
+
+        item.copy(
+            groupLetter = groupHeader,
+            groupTitleCount = groupTitleCount,
         )
     }
 }
@@ -983,12 +1073,22 @@ private val sampleAudiobooks =
             progressText = "Queued next",
             progressColor = Color(0xFFA6A0B2),
         ),
+        AudiobookUiModel(
+            id = "7",
+            groupLetter = "A",
+            groupTitleCount = "1 title",
+            title = "Artemis",
+            author = "Andy Weir",
+            narrator = "Rosario Dawson",
+            duration = "8h 50m",
+            isDownloaded = true,
+        ),
     )
 
 @PreviewLightDark
 @Composable
 private fun LibraryScreenPreview() {
-    MaterialTheme {
+    ExoAudiobooksTheme {
         LibraryScreen()
     }
 }

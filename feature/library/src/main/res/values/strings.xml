@@ -10,7 +10,8 @@
     <string name="exo_audiobooks">EXO AUDIOBOOKS</string>
     <string name="audiobooks">Audiobooks</string>
     <string name="title_sort">Title</string>
-    <string name="author_sort">Author</string>
+    <string name="author_sort">Author A–Z</string>
+    <string name="by_author_sort">By Author</string>
     <string name="sorted_alphabetically">SORTED ALPHABETICALLY (A–Z)</string>
     <string name="sort_range_summary">A–W • 9 Audiobooks</string>
     <string name="now_resuming">NOW RESUMING</string>

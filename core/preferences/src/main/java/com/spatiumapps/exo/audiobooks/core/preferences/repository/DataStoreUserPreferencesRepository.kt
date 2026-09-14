@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.spatiumapps.exo.audiobooks.core.model.LibrarySortMode
 import com.spatiumapps.exo.audiobooks.core.preferences.model.ThemeMode
 import com.spatiumapps.exo.audiobooks.core.preferences.model.UserPreferences
 import kotlinx.coroutines.flow.Flow
@@ -26,6 +27,7 @@ class DataStoreUserPreferencesRepository(
                 themeMode = preferences[Keys.THEME_MODE]?.toThemeMode() ?: ThemeMode.SYSTEM,
                 lastPlayedAudiobookId = preferences[Keys.LAST_PLAYED_AUDIOBOOK_ID],
                 lastSelectedAudiobookId = preferences[Keys.LAST_SELECTED_AUDIOBOOK_ID],
+                librarySortMode = preferences[Keys.LIBRARY_SORT_MODE]?.toLibrarySortMode() ?: LibrarySortMode.TITLE,
             )
         }
 
@@ -85,7 +87,15 @@ class DataStoreUserPreferencesRepository(
         }
     }
 
+    override suspend fun updateLibrarySortMode(sortMode: LibrarySortMode) {
+        dataStore.edit { preferences ->
+            preferences[Keys.LIBRARY_SORT_MODE] = sortMode.name
+        }
+    }
+
     private fun String.toThemeMode(): ThemeMode = ThemeMode.entries.firstOrNull { it.name == this } ?: ThemeMode.SYSTEM
+
+    private fun String.toLibrarySortMode(): LibrarySortMode = LibrarySortMode.entries.firstOrNull { it.name == this } ?: LibrarySortMode.TITLE
 
     private object Keys {
         val REMEMBER_LAST_PLAYED_BOOK = booleanPreferencesKey("remember_last_played_book")
@@ -96,6 +106,7 @@ class DataStoreUserPreferencesRepository(
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val LAST_PLAYED_AUDIOBOOK_ID = stringPreferencesKey("last_played_audiobook_id")
         val LAST_SELECTED_AUDIOBOOK_ID = stringPreferencesKey("last_selected_audiobook_id")
+        val LIBRARY_SORT_MODE = stringPreferencesKey("library_sort_mode")
     }
 
     private companion object {

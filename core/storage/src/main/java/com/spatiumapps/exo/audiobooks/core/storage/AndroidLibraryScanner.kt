@@ -79,7 +79,7 @@ class AndroidLibraryScanner(
 
                         while (stack.isNotEmpty()) {
                             coroutineContext.ensureActive()
-                            val (node, currentFolderContext) = stack.removeLast()
+                            val (node, currentFolderContext, currentDepth) = stack.removeLast()
 
                             if (node.isDirectory) {
                                 val children =
@@ -93,17 +93,31 @@ class AndroidLibraryScanner(
                                         }
                                 sidecarArtworkCandidates[node.uri.toString()] =
                                     children.filter { !it.isDirectory && it.isImageFile() }
+
+                                val nextDepth = currentDepth + 1
                                 val childrenContext =
-                                    if (currentFolderContext.author == null) {
-                                        FolderContext(author = node.name?.normalized(), book = null, bookUri = null)
-                                    } else {
-                                        FolderContext(
-                                            author = currentFolderContext.author,
-                                            book = node.name?.normalized(),
-                                            bookUri = node.uri.toString(),
-                                        )
+                                    when {
+                                        currentDepth == 0 -> {
+                                            FolderContext(author = null, book = null, bookUri = null)
+                                        }
+
+                                        currentFolderContext.author == null -> {
+                                            FolderContext(author = node.name?.normalized(), book = null, bookUri = null)
+                                        }
+
+                                        currentFolderContext.book == null -> {
+                                            FolderContext(
+                                                author = currentFolderContext.author,
+                                                book = node.name?.normalized(),
+                                                bookUri = node.uri.toString(),
+                                            )
+                                        }
+
+                                        else -> {
+                                            currentFolderContext
+                                        }
                                     }
-                                children.forEach { stack.add(ScanNode(it, childrenContext)) }
+                                children.forEach { stack.add(ScanNode(it, childrenContext, nextDepth)) }
                                 continue
                             }
 
@@ -388,7 +402,10 @@ class AndroidLibraryScanner(
             retriever.setDataSource(context, fileUri)
             ExtractedMetadata(
                 title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE).normalized(),
-                author = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_AUTHOR).normalized(),
+                author =
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST).normalized()
+                        ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST).normalized()
+                        ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_AUTHOR).normalized(),
                 narrator = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_WRITER).normalized(),
                 album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM).normalized(),
                 genre = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE).normalized(),
@@ -1093,6 +1110,7 @@ private data class FolderContext(
 private data class ScanNode(
     val file: TraversalNode,
     val context: FolderContext,
+    val depth: Int = 0,
 )
 
 private data class TraversalNode(
