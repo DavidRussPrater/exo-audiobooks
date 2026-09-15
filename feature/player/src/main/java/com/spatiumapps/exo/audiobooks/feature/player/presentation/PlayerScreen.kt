@@ -17,12 +17,15 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
@@ -71,8 +74,10 @@ fun PlayerScreen(
     modifier: Modifier = Modifier,
     onBackClick: () -> Unit = {},
     onMoreClick: () -> Unit = {},
+    onSelectChapter: (String) -> Unit = {},
 ) {
     var isQuickControlsSheetOpen by remember { mutableStateOf(false) }
+    var isChapterSheetOpen by remember { mutableStateOf(false) }
 
     val screenState =
         when {
@@ -263,6 +268,7 @@ fun PlayerScreen(
                         QuickControlsBottomBar(
                             playbackSpeed = uiState.playbackSpeed,
                             onQuickControlsClick = { isQuickControlsSheetOpen = true },
+                            onChaptersClick = { isChapterSheetOpen = true },
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -275,6 +281,18 @@ fun PlayerScreen(
                 playbackSpeed = uiState.playbackSpeed,
                 onSetBookPlaybackSpeed = onSetBookPlaybackSpeed,
                 onDismiss = { isQuickControlsSheetOpen = false },
+            )
+        }
+
+        if (isChapterSheetOpen) {
+            ChaptersBottomSheet(
+                chapters = uiState.chapters,
+                currentChapterId = uiState.currentChapterId,
+                onSelectChapter = { chapterId ->
+                    onSelectChapter(chapterId)
+                    isChapterSheetOpen = false
+                },
+                onDismiss = { isChapterSheetOpen = false },
             )
         }
     }
@@ -522,6 +540,7 @@ private fun MainPlaybackControlsRow(
 private fun QuickControlsBottomBar(
     playbackSpeed: Float,
     onQuickControlsClick: () -> Unit,
+    onChaptersClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -555,7 +574,7 @@ private fun QuickControlsBottomBar(
                 iconRes = R.drawable.ic_chapters,
                 label = stringResource(R.string.chapters),
                 isSelected = false,
-                onClick = onQuickControlsClick,
+                onClick = onChaptersClick,
             )
 
             QuickControlButton(
@@ -564,6 +583,63 @@ private fun QuickControlsBottomBar(
                 isSelected = false,
                 onClick = onQuickControlsClick,
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChaptersBottomSheet(
+    chapters: List<PlayerChapterUiModel>,
+    currentChapterId: String?,
+    onSelectChapter: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.chapters),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(vertical = 16.dp),
+            )
+
+            LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                items(chapters, key = { it.id }) { chapter ->
+                    ListItem(
+                        headlineContent = {
+                            Text(
+                                text = stringResource(R.string.chapter_number_title, chapter.number, chapter.title),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        supportingContent = {
+                            Text(text = formatDurationHoursMinutes(chapter.durationMs))
+                        },
+                        trailingContent = {
+                            if (chapter.id == currentChapterId) {
+                                Text(
+                                    text = stringResource(R.string.current),
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        },
+                        modifier = Modifier.clickable { onSelectChapter(chapter.id) },
+                    )
+                }
+            }
         }
     }
 }

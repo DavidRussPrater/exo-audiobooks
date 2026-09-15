@@ -104,6 +104,7 @@ class MainActivity : ComponentActivity() {
                                     onClearBookPlaybackSpeedOverride = playerViewModel::onClearBookPlaybackSpeedOverride,
                                     onPreviousChapter = playerViewModel::onPreviousChapter,
                                     onNextChapter = playerViewModel::onNextChapter,
+                                    onSelectChapter = playerViewModel::onSelectChapter,
                                     onSeekBackward = playerViewModel::onSeekBack,
                                     onSeekForward = playerViewModel::onSeekForward,
                                     onSeekTo = playerViewModel::onSeekTo,

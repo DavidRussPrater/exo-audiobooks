@@ -8,6 +8,7 @@ data class PlayerUiState(
     val currentChapterId: String? = null,
     val chapterTitle: String = "",
     val chapterCount: Int = 0,
+    val chapters: List<PlayerChapterUiModel> = emptyList(),
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val isPlaying: Boolean = false,
@@ -19,4 +20,11 @@ data class PlayerUiState(
     val isPlaybackSpeedOverriddenForBook: Boolean = false,
     val isLoading: Boolean = false,
     val error: String? = null,
+)
+
+data class PlayerChapterUiModel(
+    val id: String,
+    val number: Int,
+    val title: String,
+    val durationMs: Long,
 )

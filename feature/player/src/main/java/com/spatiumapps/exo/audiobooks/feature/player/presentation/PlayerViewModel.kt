@@ -234,6 +234,7 @@ class PlayerViewModel
                     currentChapterId = null,
                     chapterTitle = "",
                     chapterCount = 0,
+                    chapters = emptyList(),
                     positionMs = 0L,
                     durationMs = 0L,
                     isPlaying = false,
@@ -274,6 +275,15 @@ class PlayerViewModel
                     currentChapterId = resumeChapter?.id,
                     chapterTitle = resumeChapter?.title.orEmpty(),
                     chapterCount = book.chapters.size,
+                    chapters =
+                        book.chapters.mapIndexed { index, chapter ->
+                            PlayerChapterUiModel(
+                                id = chapter.id,
+                                number = index + 1,
+                                title = chapter.title,
+                                durationMs = chapter.durationMs,
+                            )
+                        },
                     positionMs = if (it.isPlaying) it.positionMs else restoredChapterPositionMs,
                     durationMs = resumeChapter?.durationMs ?: 0L,
                     globalPlaybackSpeed = sessionState.globalPreferences.playbackSpeed,
@@ -332,6 +342,12 @@ class PlayerViewModel
 
             loadedChapters.getOrNull(currentIndex + 1)?.let { nextChapter ->
                 playerEngine.seekToChapter(nextChapter.id)
+            }
+        }
+
+        fun onSelectChapter(chapterId: String) {
+            if (loadedChapters.any { it.id == chapterId }) {
+                playerEngine.seekToChapter(chapterId)
             }
         }
 
