@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -17,15 +18,16 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
@@ -39,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.spatiumapps.exo.audiobooks.feature.player.R
 import com.spatiumapps.exo.audiobooks.ui.theme.ExoAudiobooksTheme
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -288,6 +292,7 @@ fun PlayerScreen(
             ChaptersBottomSheet(
                 chapters = uiState.chapters,
                 currentChapterId = uiState.currentChapterId,
+                currentPositionMs = uiState.positionMs,
                 onSelectChapter = { chapterId ->
                     onSelectChapter(chapterId)
                     isChapterSheetOpen = false
@@ -592,53 +597,316 @@ private fun QuickControlsBottomBar(
 private fun ChaptersBottomSheet(
     chapters: List<PlayerChapterUiModel>,
     currentChapterId: String?,
+    currentPositionMs: Long,
     onSelectChapter: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+
+    val totalDurationMs = chapters.sumOf { it.durationMs }
+    val formattedTotalDuration = formatDurationHoursMinutes(totalDurationMs)
+    val currentIndex = chapters.indexOfFirst { it.id == currentChapterId }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
-        Column(
+        Box(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp),
+                    .fillMaxHeight(0.88f),
         ) {
-            Text(
-                text = stringResource(R.string.chapters),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(vertical = 16.dp),
-            )
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 20.dp),
+            ) {
+                // Header Row
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.chapters),
+                            style =
+                                MaterialTheme.typography.headlineMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
 
-            LazyColumn(modifier = Modifier.fillMaxWidth()) {
-                items(chapters, key = { it.id }) { chapter ->
-                    ListItem(
-                        headlineContent = {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        ) {
                             Text(
-                                text = stringResource(R.string.chapter_number_title, chapter.number, chapter.title),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                text = stringResource(
+                                    R.string.chapters_count_summary,
+                                    chapters.size,
+                                    formattedTotalDuration,
+                                ),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             )
-                        },
-                        supportingContent = {
-                            Text(text = formatDurationHoursMinutes(chapter.durationMs))
-                        },
-                        trailingContent = {
-                            if (chapter.id == currentChapterId) {
-                                Text(
-                                    text = stringResource(R.string.current),
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        },
-                        modifier = Modifier.clickable { onSelectChapter(chapter.id) },
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        IconButton(onClick = {}) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_search),
+                                contentDescription = "Search",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+
+                        IconButton(onClick = onDismiss) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_close),
+                                contentDescription = "Close",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Chapter List
+                LazyColumn(
+                    state = listState,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 80.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    itemsIndexed(chapters, key = { _, item -> item.id }) { index, chapter ->
+                        val isCurrent = chapter.id == currentChapterId
+                        val isCompleted = currentIndex >= 0 && index < currentIndex
+
+                        ChapterListItem(
+                            chapter = chapter,
+                            isCurrent = isCurrent,
+                            isCompleted = isCompleted,
+                            currentPositionMs = if (isCurrent) currentPositionMs else 0L,
+                            onClick = { onSelectChapter(chapter.id) },
+                        )
+                    }
+                }
+            }
+
+            // Floating "Jump to Current Chapter" Button
+            if (currentIndex >= 0) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 24.dp)
+                            .clickable {
+                                coroutineScope.launch {
+                                    listState.animateScrollToItem(currentIndex)
+                                }
+                            },
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_my_location),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.jump_to_current_chapter),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChapterListItem(
+    chapter: PlayerChapterUiModel,
+    isCurrent: Boolean,
+    isCompleted: Boolean,
+    currentPositionMs: Long,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color =
+            if (isCurrent) {
+                MaterialTheme.colorScheme.surfaceContainerHighest
+            } else {
+                Color.Transparent
+            },
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+            // Left Status Icon/Badge
+            if (isCurrent) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_equalizer),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            } else if (isCompleted) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_check),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            } else {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = String.format(Locale.US, "%02d", chapter.number),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            // Title & Subtitle Column
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.chapter_number_title, chapter.number, chapter.title),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
+                    ),
+                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+
+                val durationFormatted = formatTimestamp(chapter.durationMs)
+                val subtitleText =
+                    if (isCurrent) {
+                        val elapsed = formatTimestamp(currentPositionMs)
+                        stringResource(R.string.remaining_progress_format, elapsed, durationFormatted)
+                    } else if (isCompleted) {
+                        "${stringResource(R.string.chapter_completed)} • $durationFormatted"
+                    } else {
+                        durationFormatted
+                    }
+
+                Text(
+                    text = subtitleText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            // Right Action
+            if (isCurrent) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.now_playing_badge),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.sp,
+                            ),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                    Icon(
+                        painter = painterResource(R.drawable.ic_volume),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
+            } else if (isCompleted) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_replay_10),
+                    contentDescription = "Replay Chapter",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            } else {
+                Icon(
+                    painter = painterResource(R.drawable.ic_play),
+                    contentDescription = "Play Chapter",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
     }
@@ -925,8 +1193,17 @@ private fun PlayerScreenPreview() {
                     author = "Dr. Elara Vance",
                     chapterTitle = "Science Fiction",
                     chapterCount = 12,
-                    positionMs = 5045000L, // 1:24:05
-                    durationMs = 31367000L, // 8h 42m
+                    chapters =
+                        listOf(
+                            PlayerChapterUiModel("1", 1, "Departure from Sol", 1455000L),
+                            PlayerChapterUiModel("2", 2, "The Void Between", 1900000L),
+                            PlayerChapterUiModel("3", 3, "Whispers in the Static", 1100000L),
+                            PlayerChapterUiModel("4", 4, "The Orion Anomaly", 1930000L),
+                            PlayerChapterUiModel("5", 5, "Relic of the Vault", 1730000L),
+                        ),
+                    currentChapterId = "4",
+                    positionMs = 864000L, // 14:24
+                    durationMs = 1930000L, // 32:10
                     isPlaying = false,
                     playbackSpeed = 1.25f,
                 ),
