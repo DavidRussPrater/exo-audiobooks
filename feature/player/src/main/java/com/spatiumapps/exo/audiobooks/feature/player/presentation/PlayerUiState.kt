@@ -18,6 +18,7 @@ data class PlayerUiState(
     val seekForwardIncrementMs: Long = 30_000L,
     val previousChapterThresholdMs: Long = 5_000L,
     val isPlaybackSpeedOverriddenForBook: Boolean = false,
+    val sleepTimerRemainingMs: Long? = null,
     val isLoading: Boolean = false,
     val error: String? = null,
 )

@@ -10,6 +10,10 @@
     <string name="cast">CAST</string>
     <string name="bookmarks">Bookmarks</string>
     <string name="sleep_timer">Sleep Timer</string>
+    <string name="sleep_timer_off">Timer Off</string>
+    <string name="sleep_timer_minutes">%1$d minutes</string>
+    <string name="sleep_timer_active">Pauses in %1$s</string>
+    <string name="sleep_timer_remaining">SLEEP %1$s</string>
     <string name="screen_lock">Screen Lock</string>
     <string name="volume">Volume</string>
     <string name="cast_guide">Cast Guide</string>

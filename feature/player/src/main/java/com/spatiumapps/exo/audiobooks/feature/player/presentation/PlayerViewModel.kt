@@ -15,6 +15,7 @@ import com.spatiumapps.exo.audiobooks.feature.player.player.PlayerSnapshot
 import com.spatiumapps.exo.audiobooks.feature.player.player.shouldSeekToPreviousChapter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -45,6 +46,7 @@ class PlayerViewModel
     ) : ViewModel() {
         private var loadedAudiobookId: String? = null
         private var loadedChapters: List<Chapter> = emptyList()
+        private var sleepTimerJob: Job? = null
         private val selectedAudiobookId = MutableStateFlow<String?>(null)
         private val userPreferences: StateFlow<UserPreferences> =
             userPreferencesRepository
@@ -359,6 +361,35 @@ class PlayerViewModel
             }
         }
 
+        fun onSetSleepTimer(durationMs: Long) {
+            require(durationMs > 0L) { "Sleep timer duration must be positive." }
+            sleepTimerJob?.cancel()
+            _uiState.update { it.copy(sleepTimerRemainingMs = durationMs) }
+            sleepTimerJob =
+                viewModelScope.launch {
+                    var remainingMs = durationMs
+                    while (isActive && remainingMs > 0L) {
+                        delay(SLEEP_TIMER_TICK_MS.milliseconds)
+                        if (playerEngine.snapshot.value.isPlaying) {
+                            remainingMs = (remainingMs - SLEEP_TIMER_TICK_MS).coerceAtLeast(0L)
+                            _uiState.update { state ->
+                                state.copy(sleepTimerRemainingMs = remainingMs.takeIf { it > 0L })
+                            }
+                        }
+                    }
+                    if (isActive) {
+                        playerEngine.pause()
+                        _uiState.update { it.copy(sleepTimerRemainingMs = null) }
+                    }
+                }
+        }
+
+        fun onClearSleepTimer() {
+            sleepTimerJob?.cancel()
+            sleepTimerJob = null
+            _uiState.update { it.copy(sleepTimerRemainingMs = null) }
+        }
+
         fun selectAudiobook(audiobookId: String) {
             selectedAudiobookId.value = audiobookId
             viewModelScope.launch {
@@ -386,6 +417,7 @@ class PlayerViewModel
         }
 
         override fun onCleared() {
+            sleepTimerJob?.cancel()
             persistCurrentProgress(playerEngine.snapshot.value)
             super.onCleared()
         }
@@ -565,3 +597,4 @@ internal data class EffectivePlaybackPreferences(
 )
 
 private const val PROGRESS_SAVE_INTERVAL_MS = 5_000L
+private const val SLEEP_TIMER_TICK_MS = 1_000L

@@ -105,6 +105,8 @@ class MainActivity : ComponentActivity() {
                                     onPreviousChapter = playerViewModel::onPreviousChapter,
                                     onNextChapter = playerViewModel::onNextChapter,
                                     onSelectChapter = playerViewModel::onSelectChapter,
+                                    onSetSleepTimer = playerViewModel::onSetSleepTimer,
+                                    onClearSleepTimer = playerViewModel::onClearSleepTimer,
                                     onSeekBackward = playerViewModel::onSeekBack,
                                     onSeekForward = playerViewModel::onSeekForward,
                                     onSeekTo = playerViewModel::onSeekTo,

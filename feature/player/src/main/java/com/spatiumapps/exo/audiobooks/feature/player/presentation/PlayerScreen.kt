@@ -79,9 +79,12 @@ fun PlayerScreen(
     onBackClick: () -> Unit = {},
     onMoreClick: () -> Unit = {},
     onSelectChapter: (String) -> Unit = {},
+    onSetSleepTimer: (Long) -> Unit = {},
+    onClearSleepTimer: () -> Unit = {},
 ) {
     var isQuickControlsSheetOpen by remember { mutableStateOf(false) }
     var isChapterSheetOpen by remember { mutableStateOf(false) }
+    var isSleepTimerSheetOpen by remember { mutableStateOf(false) }
 
     val screenState =
         when {
@@ -271,7 +274,9 @@ fun PlayerScreen(
                         // Bottom Quick Controls Bar
                         QuickControlsBottomBar(
                             playbackSpeed = uiState.playbackSpeed,
+                            sleepTimerRemainingMs = uiState.sleepTimerRemainingMs,
                             onQuickControlsClick = { isQuickControlsSheetOpen = true },
+                            onSleepTimerClick = { isSleepTimerSheetOpen = true },
                             onChaptersClick = { isChapterSheetOpen = true },
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -284,6 +289,10 @@ fun PlayerScreen(
             QuickControlsBottomSheet(
                 playbackSpeed = uiState.playbackSpeed,
                 onSetBookPlaybackSpeed = onSetBookPlaybackSpeed,
+                onSleepTimerClick = {
+                    isQuickControlsSheetOpen = false
+                    isSleepTimerSheetOpen = true
+                },
                 onDismiss = { isQuickControlsSheetOpen = false },
             )
         }
@@ -298,6 +307,15 @@ fun PlayerScreen(
                     isChapterSheetOpen = false
                 },
                 onDismiss = { isChapterSheetOpen = false },
+            )
+        }
+
+        if (isSleepTimerSheetOpen) {
+            SleepTimerBottomSheet(
+                remainingMs = uiState.sleepTimerRemainingMs,
+                onSetTimer = onSetSleepTimer,
+                onClearTimer = onClearSleepTimer,
+                onDismiss = { isSleepTimerSheetOpen = false },
             )
         }
     }
@@ -544,7 +562,9 @@ private fun MainPlaybackControlsRow(
 @Composable
 private fun QuickControlsBottomBar(
     playbackSpeed: Float,
+    sleepTimerRemainingMs: Long?,
     onQuickControlsClick: () -> Unit,
+    onSleepTimerClick: () -> Unit,
     onChaptersClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -563,9 +583,12 @@ private fun QuickControlsBottomBar(
         ) {
             QuickControlButton(
                 iconRes = R.drawable.ic_sleep_timer,
-                label = stringResource(R.string.sleep),
-                isSelected = false,
-                onClick = onQuickControlsClick,
+                label =
+                    sleepTimerRemainingMs?.let { remainingMs ->
+                        stringResource(R.string.sleep_timer_remaining, formatDurationHoursMinutes(remainingMs))
+                    } ?: stringResource(R.string.sleep),
+                isSelected = sleepTimerRemainingMs != null,
+                onClick = onSleepTimerClick,
             )
 
             QuickControlButton(
@@ -650,14 +673,16 @@ private fun ChaptersBottomSheet(
                             color = MaterialTheme.colorScheme.surfaceContainerHighest,
                         ) {
                             Text(
-                                text = stringResource(
-                                    R.string.chapters_count_summary,
-                                    chapters.size,
-                                    formattedTotalDuration,
-                                ),
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Bold,
-                                ),
+                                text =
+                                    stringResource(
+                                        R.string.chapters_count_summary,
+                                        chapters.size,
+                                        formattedTotalDuration,
+                                    ),
+                                style =
+                                    MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                    ),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             )
@@ -740,9 +765,10 @@ private fun ChaptersBottomSheet(
                         )
                         Text(
                             text = stringResource(R.string.jump_to_current_chapter),
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                            ),
+                            style =
+                                MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                ),
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                     }
@@ -818,9 +844,10 @@ private fun ChapterListItem(
                     Box(contentAlignment = Alignment.Center) {
                         Text(
                             text = String.format(Locale.US, "%02d", chapter.number),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                            ),
+                            style =
+                                MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -836,9 +863,10 @@ private fun ChapterListItem(
             ) {
                 Text(
                     text = stringResource(R.string.chapter_number_title, chapter.number, chapter.title),
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
-                    ),
+                    style =
+                        MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
+                        ),
                     color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -878,10 +906,11 @@ private fun ChapterListItem(
                     ) {
                         Text(
                             text = stringResource(R.string.now_playing_badge),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 10.sp,
-                            ),
+                            style =
+                                MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.sp,
+                                ),
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                         )
@@ -967,9 +996,102 @@ private fun QuickControlButton(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+private fun SleepTimerBottomSheet(
+    remainingMs: Long?,
+    onSetTimer: (Long) -> Unit,
+    onClearTimer: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val presets = listOf(15L, 30L, 60L, 90L, 120L)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.sleep_timer),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            remainingMs?.let {
+                Text(
+                    text =
+                        stringResource(
+                            R.string.sleep_timer_active,
+                            formatDurationHoursMinutes(it),
+                        ),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+
+            SleepTimerOption(
+                label = stringResource(R.string.sleep_timer_off),
+                isSelected = remainingMs == null,
+                onClick = {
+                    onClearTimer()
+                    onDismiss()
+                },
+            )
+            presets.forEach { minutes ->
+                SleepTimerOption(
+                    label = stringResource(R.string.sleep_timer_minutes, minutes),
+                    isSelected = remainingMs == minutes * MINUTES_TO_MILLISECONDS,
+                    onClick = {
+                        onSetTimer(minutes * MINUTES_TO_MILLISECONDS)
+                        onDismiss()
+                    },
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun SleepTimerOption(
+    label: String,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color =
+            if (isSelected) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHighest
+            },
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color =
+                if (isSelected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 private fun QuickControlsBottomSheet(
     playbackSpeed: Float,
     onSetBookPlaybackSpeed: (Float) -> Unit,
+    onSleepTimerClick: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -1043,6 +1165,7 @@ private fun QuickControlsBottomSheet(
                     QuickControlCard(
                         iconRes = R.drawable.ic_sleep_timer,
                         title = stringResource(R.string.sleep_timer),
+                        onClick = onSleepTimerClick,
                         modifier = Modifier.weight(1f),
                     )
                     QuickControlCard(
@@ -1175,6 +1298,8 @@ private fun formatDurationHoursMinutes(remainingMs: Long): String {
         stringResource(R.string.duration_minutes, minutes)
     }
 }
+
+private const val MINUTES_TO_MILLISECONDS = 60_000L
 
 private enum class PlayerScreenState {
     Loading,
